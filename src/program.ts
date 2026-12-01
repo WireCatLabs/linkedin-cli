@@ -18,7 +18,7 @@ import {
   upgradeCommand,
 } from "@wirecat/cli-core"
 import type { Command } from "commander"
-import { commentsCommand } from "./commands/comments.js"
+import { apiCommand } from "./commands/api.js"
 import { sessionCommand } from "./commands/session.js"
 import { configuration } from "./config.js"
 import { IDENTITY, PACKAGE, SERVICE, SKILL } from "./identity.js"
@@ -38,9 +38,14 @@ const update = appUpdate({
 const mcpCommand = () =>
   appMcpCommand(IDENTITY, configuration, {
     name: SERVICE,
-    // SAMPLE: name the kinds of text other people wrote that your answers carry (WC-MCP-11).
-    untrusted: ["comment text", "author names"],
-    permissionExample: "comments.create=deny",
+    untrusted: [
+      "message text and subjects, which the people who wrote to you wrote",
+      "names, headlines, company names and titles that people set on their own profiles",
+      "invitation messages from people who invited you",
+      "links in that text",
+      "whatever else the api group returns from LinkedIn's copy of your data",
+    ],
+    permissionExample: "api.member-snapshot-data=deny",
     skill: SKILL,
     signedIn: (profile, env, keyring) => new ProfileTokenStore({ app: IDENTITY, env, keyring }).signedIn(profile),
   })
@@ -54,7 +59,7 @@ export const definition = (): ProgramDefinition => ({
   commands: () => [
     commandsCommand(IDENTITY),
     sessionCommand(),
-    commentsCommand(),
+    apiCommand(),
     appDoctorCommand(IDENTITY, configuration, { packageName: PACKAGE }),
     skillCommand(IDENTITY, SKILL),
     mcpCommand(),

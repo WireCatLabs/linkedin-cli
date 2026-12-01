@@ -1,0 +1,47 @@
+import { CliError } from "@wirecat/cli-base"
+import type { ManifestOperation } from "@wirecat/cli-base/codegen/runtime"
+
+/**
+ * What every request carries. The snapshot endpoint takes only version 202312 and answers any other with 426
+ * NONEXISTENT_VERSION:
+ * https://learn.microsoft.com/en-us/linkedin/dma/member-data-portability/shared/member-snapshot-api
+ * LinkedIn's REST APIs use Rest.li protocol 2.0:
+ * https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/protocol-version
+ */
+export const LINKEDIN_VERSION = "202312"
+export const LINKEDIN_HEADERS = { "linkedin-version": LINKEDIN_VERSION, "x-restli-protocol-version": "2.0.0" }
+
+export const NEW_TOKEN =
+  "make a new token in LinkedIn's OAuth Token Generator (scope r_dma_portability_self_serve) and run session start again"
+
+/**
+ * LinkedIn's refusals that mean more than their status. 401: the token expired (no refresh token exists) or was
+ * revoked. 404 on a snapshot page: the pages ended, LinkedIn's "No data found for this memberId". 426: the version
+ * header is one LinkedIn no longer serves, which only a new lnkd fixes.
+ */
+export const linkedinFailure = (
+  status: number,
+  _answer: unknown,
+  operation: ManifestOperation,
+): CliError | undefined => {
+  if (status === 401)
+    return new CliError("authentication_error", `LinkedIn refused the token: it expired or was revoked; ${NEW_TOKEN}`, {
+      status,
+      reason: "session.expired",
+    })
+  if (status === 404 && operation.id === "memberSnapshotData")
+    return new CliError(
+      "not_found",
+      "LinkedIn has no snapshot page there: the pages ended, or the domain holds no data",
+      {
+        status,
+        reason: "snapshot.no-data",
+      },
+    )
+  if (status === 426)
+    return new CliError("provider_error", `LinkedIn no longer serves API version ${LINKEDIN_VERSION}; update lnkd`, {
+      status,
+      reason: "linkedin.version-refused",
+    })
+  return undefined
+}

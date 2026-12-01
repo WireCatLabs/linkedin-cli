@@ -1,6 +1,6 @@
 ---
 name: linkedin-cli
-description: Use lnkd, a WireCat CLI started from cli-template, from an agent — find a command, run it with the owner's profile, read JSON answers. Use when a task needs lnkd. Its one service is a made-up sample, Example Comments.
+description: Use lnkd from an agent to read the owner's own LinkedIn data (messages, connections, invitations, profile) through LinkedIn's official data portability API, read-only — find a command, run it with the owner's profile, read JSON answers. Use when a task needs the owner's LinkedIn data.
 metadata:
   openclaw:
     requires:

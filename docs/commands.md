@@ -53,11 +53,11 @@ lnkd commands info [path]
 
 ## `lnkd session`
 
-keep this profile's Example Comments API token in the OS keyring
+keep this profile's LinkedIn access token in the OS keyring
 
 ### `lnkd session start`
 
-sign this profile in: the Example Comments API token is asked hidden or read from stdin, never taken as an argument, checked with Example Comments, and only then kept in the keyring, or in a private file
+sign this profile in: the LinkedIn access token is asked hidden or read from stdin, never taken as an argument, checked with LinkedIn, and only then kept in the keyring, or in a private file. Only for LinkedIn members in the EEA and Switzerland: an access token from your own LinkedIn app with the Member Data Portability API (Member), scope r_dma_portability_self_serve.
 
 **Changes something on this computer only.**
 
@@ -73,7 +73,7 @@ lnkd session start [options]
 
 ### `lnkd session status`
 
-show where this profile's token comes from: LNKD_TOKEN, the keyring or a file, never the token; --check asks Example Comments whose token it is
+show where this profile's token comes from: LNKD_TOKEN, the keyring or a file, never the token; --check asks LinkedIn whose token it is
 
 ```sh
 lnkd session status [options]
@@ -81,13 +81,13 @@ lnkd session status [options]
 
 | Option | What it does |
 |---|---|
-| `--check` | ask Example Comments whether the token still works, and whose it is. |
+| `--check` | ask LinkedIn whether the token still works, and whose it is. |
 
 **Example:** `lnkd personal session status`, `lnkd personal session status --check --json`
 
 ### `lnkd session end`
 
-forget this profile's token on this computer; the token itself stays valid in Example Comments
+forget this profile's token on this computer; the token itself stays valid in LinkedIn. It leaves your LinkedIn app and its token as they are; revoke the token on LinkedIn to end it there.
 
 **Changes something on this computer only.**
 
@@ -107,83 +107,83 @@ lnkd session list
 
 **Example:** `lnkd session list`, `lnkd session list --json`
 
-## `lnkd comments`
+## `lnkd api`
 
-read and write comments in Example Comments, the sample service
+the raw LinkedIn API, one command per operation of LinkedIn's Member Data Portability pages; LinkedIn publishes no API description
 
-### `lnkd comments list`
+### `lnkd api list`
 
-list the comments in Example Comments, newest first
+list every LinkedIn API operation this CLI offers, without calling LinkedIn
 
 ```sh
-lnkd comments list [query] [options]
+lnkd api list [query]
 ```
 
 | Argument | | What it is |
 |---|---|---|
 | `query` | optional | field:value terms that narrow the list — the fields are below. |
 
-| Option | What it does |
-|---|---|
-| `--limit <n>` | how many to show. |
-| `--page <n>` | which page, starting at 1. |
-| `--all` | every row, no paging. |
+**Example:** `lnkd personal api list`, `lnkd personal api list effect:destructive --json=command,path`
 
-**Returns:** comment — id, text, author, created_at; every field: lnkd commands info comments list
+### `lnkd api show`
 
-**Example:** `lnkd personal comments list`, `lnkd personal comments list author:u2 --json=id,text`
-
-### `lnkd comments show`
-
-show one comment in Example Comments
+show one operation's parameters and request schema, without calling LinkedIn
 
 ```sh
-lnkd comments show <id>
+lnkd api show <operation>
 ```
 
 | Argument | | What it is |
 |---|---|---|
-| `id` | required | the comment's id, as list prints it. |
+| `operation` | required | the operation as api list prints it (quoted), its old name, or its operation id. |
 
-**Returns:** comment — id, text, author, created_at; every field: lnkd commands info comments show
+**Example:** `lnkd personal api show "member-authorizations" --json`
 
-**Example:** `lnkd personal comments show c1`, `lnkd personal comments show c1 --json`
+### `lnkd api member-authorizations`
 
-### `lnkd comments create`
-
-post a comment in Example Comments
-
-**Changes something in the service.**
+whose the token is: the member's id and when they consented — read (GET /memberAuthorizations)
 
 ```sh
-lnkd comments create [options]
+lnkd api member-authorizations [options]
 ```
 
 | Option | What it does |
 |---|---|
-| `--text <text>` | the comment's text. |
+| `--q <value>` | the finder, always memberAndApplication. Default: `memberAndApplication`. |
 
-**Example:** `lnkd personal comments create --text "Looks good to me"`, `lnkd personal comments create --text "Looks good to me" --dry-run`
+**Example:** `lnkd personal api member-authorizations`
 
-### `lnkd comments update`
+### `lnkd api member-snapshot-data`
 
-change the text of your comment in Example Comments
-
-**Changes something in the service.**
+one page of the member's full data copy: one domain's rows, such as INBOX or CONNECTIONS — read (GET /memberSnapshotData)
 
 ```sh
-lnkd comments update <id> [options]
+lnkd api member-snapshot-data [options]
 ```
-
-| Argument | | What it is |
-|---|---|---|
-| `id` | required | the comment's id, as list prints it. |
 
 | Option | What it does |
 |---|---|
-| `--text <text>` | the new text. |
+| `--q <value>` | the finder, always criteria. Default: `criteria`. |
+| `--domain <value>` | one snapshot domain, such as CONNECTIONS; left out, every domain with data, one page each. |
+| `--start <value>` | the page's index, from 0; past the last page LinkedIn answers 404. |
 
-**Example:** `lnkd personal comments update c1 --text "Looks good now"`
+**Example:** `lnkd personal api member-snapshot-data`
+
+### `lnkd api member-change-logs`
+
+the member's changes of the last 28 days, since they consented — read (GET /memberChangeLogs)
+
+```sh
+lnkd api member-change-logs [options]
+```
+
+| Option | What it does |
+|---|---|
+| `--q <value>` | the finder, always memberAndApplication. Default: `memberAndApplication`. |
+| `--count <value>` | events per page, 1 to 50; LinkedIn advises 10. |
+| `--start-time <value>` | the first event's time, in epoch milliseconds, inclusive. |
+
+**Example:** `lnkd personal api member-change-logs`
 
 ## `lnkd doctor`
 
@@ -294,7 +294,7 @@ lnkd mcp serve [options]
 
 | Option | What it does |
 |---|---|
-| `--permission <key=level>` | make a permission stricter for this server only, like comments.create=deny; it never loosens the profile; repeat for more keys. |
+| `--permission <key=level>` | make a permission stricter for this server only, like api.member-snapshot-data=deny; it never loosens the profile; repeat for more keys. |
 | `--profiles <names\|all>` | serve several profiles from one server instead of one: names, comma-separated, or all for every profile. |
 | `--http` | serve over HTTP on 127.0.0.1 for ChatGPT and Claude in the browser, behind your tunnel; the profile's permissions decide. |
 | `--port <port>` | the local port for --http (default 8765). |
@@ -381,7 +381,7 @@ lnkd mcp config [options]
 
 | Option | What it does |
 |---|---|
-| `--permission <key=level>` | make a permission stricter for this server only, like comments.create=deny; it never loosens the profile; repeat for more keys. |
+| `--permission <key=level>` | make a permission stricter for this server only, like api.member-snapshot-data=deny; it never loosens the profile; repeat for more keys. |
 | `--profiles <names\|all>` | serve several profiles from one server instead of one: names, comma-separated, or all for every profile. |
 
 **Example:** `lnkd personal mcp config`, `lnkd mcp config --profiles all`
@@ -403,7 +403,7 @@ lnkd mcp add <client> [options]
 | Option | What it does |
 |---|---|
 | `--allow-writes` | acknowledge that this profile offers writing tools. |
-| `--permission <key=level>` | make a permission stricter for this server only, like comments.create=deny; it never loosens the profile; repeat for more keys. |
+| `--permission <key=level>` | make a permission stricter for this server only, like api.member-snapshot-data=deny; it never loosens the profile; repeat for more keys. |
 
 **Example:** `lnkd personal mcp add codex --allow-writes`
 
@@ -417,7 +417,7 @@ lnkd mcp check [options]
 
 | Option | What it does |
 |---|---|
-| `--permission <key=level>` | make a permission stricter for this server only, like comments.create=deny; it never loosens the profile; repeat for more keys. |
+| `--permission <key=level>` | make a permission stricter for this server only, like api.member-snapshot-data=deny; it never loosens the profile; repeat for more keys. |
 
 **Example:** `lnkd personal mcp check`
 

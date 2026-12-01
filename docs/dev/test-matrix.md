@@ -7,7 +7,7 @@ ran it · ⛔ not tested offline, with the reason and where it is checked instea
 Measured from the test run (`coverage/argv.jsonl`), not searched for — see
 [TESTING.md](TESTING.md) for how, and for the states and failures that cut across commands.
 
-**71 ✅ · 29 ⛔ · 0 ❌** — 38 commands, 62 options.
+**74 ✅ · 29 ⛔ · 0 ❌** — 39 commands, 64 options.
 
 | Command | Option | | Note |
 |---|---|---|---|
@@ -19,15 +19,18 @@ Measured from the test run (`coverage/argv.jsonl`), not searched for — see
 | `session status` | `--check` | ✅ |  |
 | `session end` |  | ✅ |  |
 | `session list` |  | ✅ |  |
-| `comments list` |  | ✅ |  |
-| `comments list` | `--limit` | ✅ |  |
-| `comments list` | `--page` | ✅ |  |
-| `comments list` | `--all` | ✅ |  |
-| `comments show` |  | ✅ |  |
-| `comments create` |  | ✅ |  |
-| `comments create` | `--text` | ✅ |  |
-| `comments update` |  | ✅ |  |
-| `comments update` | `--text` | ✅ |  |
+| `api list` |  | ✅ |  |
+| `api show` |  | ✅ |  |
+| `api member-authorizations` |  | ✅ |  |
+| `api member-authorizations` | `--q` | ✅ |  |
+| `api member-snapshot-data` |  | ✅ |  |
+| `api member-snapshot-data` | `--q` | ✅ |  |
+| `api member-snapshot-data` | `--domain` | ✅ |  |
+| `api member-snapshot-data` | `--start` | ✅ |  |
+| `api member-change-logs` |  | ✅ |  |
+| `api member-change-logs` | `--q` | ✅ |  |
+| `api member-change-logs` | `--count` | ✅ |  |
+| `api member-change-logs` | `--start-time` | ✅ |  |
 | `doctor` |  | ✅ |  |
 | `doctor` | `--online` | ✅ |  |
 | `doctor reports show` |  | ⛔ | cli-core's appDoctorCommand; its app-mcp-command test creates and shows a report |

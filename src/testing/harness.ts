@@ -1,9 +1,11 @@
+import { rmSync } from "node:fs"
 import { Readable } from "node:stream"
 import { type KeyringStore, memoryKeyring } from "@wirecat/cli-base"
-import type { RunOptions } from "@wirecat/cli-core"
+import { pacePathFor, type RunOptions } from "@wirecat/cli-core"
 import type { ServiceEnvironment } from "../context.js"
+import { IDENTITY } from "../identity.js"
 import { run } from "../program.js"
-import { FAKE_TOKEN, fakeComments } from "./fake-comments.js"
+import { FAKE_TOKEN, fakeLinkedIn } from "./fake-linkedin.js"
 
 /** A keyring where profile `personal` is already signed in to the fake service; never the real one (WC-TEST-2). */
 export const signedIn = (): KeyringStore => memoryKeyring({ "linkedin-cli:token:personal": FAKE_TOKEN })
@@ -20,7 +22,7 @@ export interface Ran {
 export const runCli = async (
   argv: string[],
   {
-    service = fakeComments(),
+    service = fakeLinkedIn(),
     keyring = signedIn(),
     stdin,
     env,
@@ -36,11 +38,16 @@ export const runCli = async (
 ): Promise<Ran> => {
   const out: string[] = []
   const err: string[] = []
+  const pace = pacePathFor(IDENTITY, argv[0] ?? "", { ...process.env, ...env })
   const options: RunOptions & ServiceEnvironment = {
     streams: { data: (text) => out.push(text), diagnostic: (text) => err.push(text) },
     tty: false,
     keyring,
-    fetch: service.fetch,
+    // A run of many reads goes past the pace's burst, and the rest would wait for real.
+    fetch: (input, init) => {
+      rmSync(pace, { force: true })
+      return service.fetch(input, init)
+    },
     ...(env ? { env: { ...process.env, ...env } } : {}),
     ...(answer ? { answer } : {}),
     ...(stdin === undefined ? {} : { stdin: Object.assign(Readable.from([stdin]), { isTTY: false }) }),

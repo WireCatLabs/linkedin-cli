@@ -7,7 +7,7 @@ import { permissions } from "./config.js"
 import type { ServiceEnvironment } from "./context.js"
 import { IDENTITY } from "./identity.js"
 import { createProgram, run } from "./program.js"
-import { fakeComments } from "./testing/fake-comments.js"
+import { fakeLinkedIn } from "./testing/fake-linkedin.js"
 import { runCli, signedIn } from "./testing/harness.js"
 
 it("mcp serve offers search, read and write, and runs a command through the CLI", async () => {
@@ -36,23 +36,23 @@ it("pins this CLI's own commands an agent can find, as reads or writes", async (
 })
 
 it("mcp serve refuses a --permission that names no command, and a --profiles this computer lacks", async () => {
-  const unknown = await runCli(["personal", "mcp", "serve", "--permission", "comments.nope=deny"])
+  const unknown = await runCli(["personal", "mcp", "serve", "--permission", "api.nope=deny"])
   expect(unknown.code).toBe(2)
-  expect(unknown.err).toContain("comments.nope")
+  expect(unknown.err).toContain("api.nope")
   const missing = await runCli(["mcp", "serve", "--profiles", "nope"])
   expect(missing.code).toBe(2)
   expect(missing.err).toContain("nope")
 })
 
 it("mcp config prints an entry that serves the named profile, or every profile only when told", async () => {
-  const one = await runCli(["personal", "mcp", "config", "--permission", "comments.create=deny", "--json"])
+  const one = await runCli(["personal", "mcp", "config", "--permission", "api.member-snapshot-data=deny", "--json"])
   const entry = one.json().item as { config: { mcpServers: Record<string, { args: string[] }> } }
   expect(entry.config.mcpServers["lnkd-personal"]?.args.slice(-5)).toEqual([
     "personal",
     "mcp",
     "serve",
     "--permission",
-    "comments.create=deny",
+    "api.member-snapshot-data=deny",
   ])
   const all = await runCli(["mcp", "config", "--profiles", "all", "--json"])
   expect(JSON.stringify(all.json())).toContain('"--profiles","all"')
@@ -73,21 +73,24 @@ it("doctor --online answers even when npm cannot be reached", async () => {
 it("a denied command is offered as unavailable and refused before any request (WC-PERM-23)", async () => {
   const file = join(process.env.LNKD_CONFIG_DIR ?? "", "config.json")
   mkdirSync(join(file, ".."), { recursive: true })
-  writeFileSync(file, JSON.stringify({ profiles: { personal: { permissions: { "comments.list": "deny" } } } }))
-  const service = fakeComments()
+  writeFileSync(
+    file,
+    JSON.stringify({ profiles: { personal: { permissions: { "api.member-snapshot-data": "deny" } } } }),
+  )
+  const service = fakeLinkedIn()
   const options: RunOptions & ServiceEnvironment = { tty: false, keyring: signedIn(), fetch: service.fetch }
   const mcp = await mcpOverStdio((streams) => run(["personal", "mcp", "serve"], { ...options, ...streams }))
   try {
-    const found = await mcp.call("lnkd_tools_search", { query: "comments list" })
+    const found = await mcp.call("lnkd_tools_search", { query: "member snapshot data" })
     expect(found.body).toMatchObject({
       items: expect.arrayContaining([
         expect.objectContaining({
-          command: "comments list",
+          command: "api member-snapshot-data",
           availability: expect.objectContaining({ available: false }),
         }),
       ]),
     })
-    const listed = await mcp.call("lnkd_read", { command: "comments list" })
+    const listed = await mcp.call("lnkd_read", { command: "api member-snapshot-data" })
     expect(listed.isError).toBe(true)
     expect(JSON.stringify(listed.body)).toContain("permission_error")
     expect(service.calls).toEqual([])
