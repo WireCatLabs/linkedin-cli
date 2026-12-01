@@ -22,8 +22,7 @@ for the EU's Digital Markets Act. It adds to the archive import `wcat` already h
 
 ## Answers
 
-- **Category:** messenger (no category fits cleanly: the data is a person's messages and contacts, read in bulk from
-  a snapshot, never live; NEED-2976 in the plan)
+- **Category:** messenger
 - **Content languages:** en, ru, es
 - **Sign-in:** an API token or key
 - **The API:** official API documentation only
@@ -31,6 +30,9 @@ for the EU's Digital Markets Act. It adds to the archive import `wcat` already h
 - **How people filter:** by time, by person, by words in the text
 - **Never in the store, a log or the output:** tokens and passwords
 - **Untrusted input:** messages from other people, names and titles set by others, links
+
+No category fits cleanly: the data is a person's messages and contacts, read in bulk from a snapshot, never live.
+`messenger` gives the command words and parity until the owner decides (NEED-2976 in the plan).
 
 ## Commands on PATH
 
