@@ -56,7 +56,6 @@ const message = (from: string, slug: string, content: string, date: string) => (
   FOLDER: "INBOX",
 })
 
-/** A small member: a profile, two connections, and an inbox of two pages. */
 export const FAKE_DOMAINS: Readonly<Record<string, readonly (readonly Row[])[]>> = {
   PROFILE: [
     [
@@ -146,6 +145,7 @@ const KNOWN_DOMAINS = new Set([
   "Events",
 ])
 
+// LinkedIn's page gives only the phrase "No data found for this memberId"; the whole body is assumed until the capture.
 const NO_DATA: Answer = { status: 404, body: { message: "No data found for this memberId.", status: 404 } }
 const badRequest = (message: string): Answer => ({ status: 400, body: { code: "BAD_REQUEST", message, status: 400 } })
 
@@ -163,7 +163,6 @@ const pagingLinks = (start: number, domain: string | undefined, more: boolean) =
   ]
 }
 
-/** LinkedIn's API, answering through `fetch`. `calls` holds every request; `refusals` every one it turned away. */
 export const fakeLinkedIn = (options: FakeOptions = {}) => {
   const calls: FakeCall[] = []
   const refusals: string[] = []
@@ -196,7 +195,7 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
       }
     },
     "/rest/memberSnapshotData": ({ query }) => {
-      const unknown = unknownParameter(query, ["q", "domain", "start"])
+      const unknown = unknownParameter(query, ["q", "domain", "start", "count"])
       if (unknown) return badRequest(`Unknown query parameter ${unknown}`)
       if (query.q !== "criteria") return badRequest("Invalid finder")
       if (query.domain !== undefined && !KNOWN_DOMAINS.has(query.domain))
@@ -234,6 +233,7 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
   const reply = (call: FakeCall): Answer => {
     if (call.headers.authorization !== `Bearer ${FAKE_TOKEN}`)
       return { status: 401, body: { code: "INVALID_ACCESS_TOKEN", message: "Invalid access token", status: 401 } }
+    // Documented for memberSnapshotData only; assumed for the other two reads until the capture.
     if (call.headers["linkedin-version"] !== VERSION)
       return {
         status: 426,

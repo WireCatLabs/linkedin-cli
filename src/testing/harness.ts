@@ -1,9 +1,7 @@
-import { rmSync } from "node:fs"
 import { Readable } from "node:stream"
 import { type KeyringStore, memoryKeyring, type SleepLike } from "@wirecat/cli-base"
-import { pacePathFor, type RunOptions } from "@wirecat/cli-core"
+import type { RunOptions } from "@wirecat/cli-core"
 import type { ServiceEnvironment } from "../context.js"
-import { IDENTITY } from "../identity.js"
 import { run } from "../program.js"
 import { FAKE_TOKEN, fakeLinkedIn } from "./fake-linkedin.js"
 
@@ -27,7 +25,7 @@ export const runCli = async (
     stdin,
     env,
     answer,
-    sleep,
+    sleep = async () => {},
   }: {
     service?: { fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response> }
     keyring?: KeyringStore
@@ -35,25 +33,19 @@ export const runCli = async (
     env?: NodeJS.ProcessEnv
     /** The owner's answer to a question; cli-core never asks under --json, so a test of `ask` leaves it out. */
     answer?: (question: string) => string | null
-    /** In place of a real wait; a test of LinkedIn's 429 records the waits instead. */
     sleep?: SleepLike
   } = {},
 ): Promise<Ran> => {
   const out: string[] = []
   const err: string[] = []
-  const pace = pacePathFor(IDENTITY, argv[0] ?? "", { ...process.env, ...env })
   const options: RunOptions & ServiceEnvironment = {
     streams: { data: (text) => out.push(text), diagnostic: (text) => err.push(text) },
     tty: false,
     keyring,
-    // A run of many reads goes past the pace's burst, and the rest would wait for real.
-    fetch: (input, init) => {
-      rmSync(pace, { force: true })
-      return service.fetch(input, init)
-    },
+    fetch: service.fetch,
+    sleep,
     ...(env ? { env: { ...process.env, ...env } } : {}),
     ...(answer ? { answer } : {}),
-    ...(sleep ? { sleep } : {}),
     ...(stdin === undefined ? {} : { stdin: Object.assign(Readable.from([stdin]), { isTTY: false }) }),
   }
   const code = await run(argv, options)

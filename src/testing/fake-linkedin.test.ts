@@ -50,12 +50,11 @@ it("refuses an unknown domain, an unknown parameter and a count outside 1 to 50 
     status: 400,
     body: { code: expect.any(String), message: expect.any(String), status: 400 },
   })
-  expect((await get(service, "/memberSnapshotData?q=criteria&count=10")).status).toBe(400)
   expect((await get(service, "/memberSnapshotData?q=criteria&domain=Events")).status).toBe(404)
   expect((await get(service, "/memberSnapshotData?q=criteria&page=1")).status).toBe(400)
   expect((await get(service, "/memberChangeLogs?q=memberAndApplication&count=0")).status).toBe(400)
   expect((await get(service, "/memberChangeLogs?q=memberAndApplication&count=51")).status).toBe(400)
-  expect(service.refusals).toHaveLength(5)
+  expect(service.refusals).toHaveLength(4)
 })
 
 it("reaches no host but LinkedIn's", async () => {
@@ -63,4 +62,9 @@ it("reaches no host but LinkedIn's", async () => {
   await expect(
     service.fetch("https://www.linkedin.com/rest/memberAuthorizations", { headers: HEADERS }),
   ).rejects.toThrow()
+})
+
+it("takes count on a snapshot page, as LinkedIn's own next link carries it", async () => {
+  const service = fakeLinkedIn()
+  expect((await get(service, "/memberSnapshotData?count=10&domain=PROFILE&q=criteria&start=0")).status).toBe(200)
 })
