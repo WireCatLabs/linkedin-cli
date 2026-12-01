@@ -1,4 +1,6 @@
+import type { SchemaNode } from "@wirecat/cli-base/codegen/runtime"
 import { expect, it } from "vitest"
+import { MANIFEST } from "../linkedin/manifest.js"
 import { FAKE_TOKEN, fakeLinkedIn } from "./fake-linkedin.js"
 
 const BASE = "https://api.linkedin.com/rest"
@@ -64,7 +66,28 @@ it("reaches no host but LinkedIn's", async () => {
   ).rejects.toThrow()
 })
 
-it("takes count on a snapshot page, as LinkedIn's own next link carries it", async () => {
+it("writes its next link as LinkedIn's sample does, count included, and answers it", async () => {
   const service = fakeLinkedIn()
-  expect((await get(service, "/memberSnapshotData?count=10&domain=PROFILE&q=criteria&start=0")).status).toBe(200)
+  const first = await get(service, "/memberSnapshotData?q=criteria&domain=INBOX")
+  const next = (first.body.paging as { links: { rel: string; href: string }[] }).links.find((one) => one.rel === "next")
+  expect(next?.href).toBe("/rest/memberSnapshotData?count=10&domain=INBOX&q=criteria&start=1")
+  expect((await get(service, (next?.href ?? "").replace(/^\/rest/, ""))).status).toBe(200)
+})
+
+it("accepts every parameter the manifest offers", async () => {
+  const service = fakeLinkedIn()
+  const sample = (schema: SchemaNode): string => {
+    if (schema.type === "string") return String(schema.default ?? schema.enum?.[0] ?? "x")
+    if (schema.type === "integer") return String(schema.minimum ?? 0)
+    throw new Error(`no sample for ${schema.type}`)
+  }
+  for (const operation of MANIFEST.operations) {
+    if (operation.binding.kind !== "http") throw new Error("the manifest has HTTP operations only")
+    const query = new URLSearchParams(
+      operation.parameters.map((one): [string, string] => [one.name, sample(one.schema)]),
+    )
+    const answered = await get(service, `${operation.binding.path}?${query}`)
+    expect([200, 404], operation.id).toContain(answered.status)
+  }
+  expect(service.refusals).toEqual([])
 })

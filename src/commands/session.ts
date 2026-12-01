@@ -1,11 +1,11 @@
-import { CliError } from "@wirecat/cli-base"
 import { tokenSessionCommand } from "@wirecat/cli-core"
 import type { Command } from "commander"
 import { configuration } from "../config.js"
 import { contextOf } from "../context.js"
 import { IDENTITY, SERVICE } from "../identity.js"
+import { linkedinCall, serviceFetch } from "../linkedin/call.js"
 import { linkedinFailure, signInFailure } from "../linkedin/http.js"
-import { linkedinCall, serviceFetch } from "./api.js"
+import { memberOf } from "../linkedin/member.js"
 
 const GUIDE = `## Only for LinkedIn members in the EEA and Switzerland
 
@@ -20,10 +20,6 @@ refuses the token; download your archive from LinkedIn's settings instead.
 3. Open the [OAuth Token Generator](https://www.linkedin.com/developers/tools/oauth/token-generator), pick your app,
    choose the scope **r_dma_portability_self_serve**, sign in and allow it.
 4. Copy the access token and paste it here. lnkd only reads; the app and the token are yours alone, never shared.`
-
-interface Authorization {
-  elements?: { memberComplianceAuthorizationKey?: { member?: unknown }; regulatedAt?: unknown }[]
-}
 
 /**
  * cli-core's `manifestVerify` takes no headers and no failure hook, and every DMA read needs `Linkedin-Version`, so
@@ -43,23 +39,10 @@ export const sessionCommand = (): Command =>
     verify: async (command, token) => {
       // The same check runs for `session status --check`, where a 401 means a saved token that expired.
       const failure = command.name() === "start" ? signInFailure : linkedinFailure
-      const call = linkedinCall(command, () => token, serviceFetch(contextOf(command).environment), failure)
-      const answer = (await call("memberAuthorizations", {
-        path: {},
-        query: { q: "memberAndApplication" },
-        headers: {},
-        fields: {},
-      })) as Authorization
-      const [first] = answer.elements ?? []
-      const member = first?.memberComplianceAuthorizationKey?.member
-      if (typeof member !== "string" || member === "")
-        throw new CliError(
-          "authentication_error",
-          "LinkedIn named no member for this token: make it with the Member Data Portability API (Member) product " +
-            "and the scope r_dma_portability_self_serve",
-          { reason: "session.no-member" },
-        )
-      const since = typeof first?.regulatedAt === "number" ? new Date(first.regulatedAt).toISOString() : undefined
-      return { id: member, account: { id: member, ...(since ? { consented_at: since } : {}) } }
+      const call = linkedinCall({ fetch: serviceFetch(contextOf(command).environment), token: () => token, failure })
+      const member = memberOf(
+        await call("memberAuthorizations", { path: {}, query: { q: "memberAndApplication" }, headers: {}, fields: {} }),
+      )
+      return { id: member.id, account: member }
     },
   })

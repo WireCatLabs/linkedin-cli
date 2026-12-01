@@ -4,7 +4,9 @@ import { afterEach, expect, it } from "vitest"
 import { fakeLinkedIn } from "./testing/fake-linkedin.js"
 import { runCli } from "./testing/harness.js"
 
-const configFile = join(process.env.LNKD_CONFIG_DIR ?? "", "config.json")
+const configDir = process.env.LNKD_CONFIG_DIR
+if (!configDir) throw new Error("LNKD_CONFIG_DIR is unset: the test setup must give every run its own folder")
+const configFile = join(configDir, "config.json")
 afterEach(() => rmSync(configFile, { force: true }))
 
 const VERSIONED = expect.objectContaining({
@@ -57,7 +59,7 @@ it("api member-snapshot-data reads one page by its index, and past the last one 
   expect(service.refusals).toEqual([])
 })
 
-it("api member-snapshot-data without a domain walks every domain with data, one page each", async () => {
+it("api member-snapshot-data without a domain walks every domain's pages in turn, start counting across them", async () => {
   const service = fakeLinkedIn()
   const domains: string[] = []
   for (let start = 0; start < 10; start++) {
@@ -73,19 +75,26 @@ it("api member-snapshot-data without a domain walks every domain with data, one 
   expect(domains).toEqual(["PROFILE", "CONNECTIONS", "INBOX", "INBOX"])
 })
 
-it("a domain LinkedIn does not know is refused by LinkedIn, and nothing more is sent", async () => {
+it("a domain LinkedIn does not take is refused before anything is sent", async () => {
   const service = fakeLinkedIn()
-  const ran = await runCli(["personal", "api", "member-snapshot-data", "--domain", "EVENTS", "--json"], { service })
-  expect(ran.code).not.toBe(0)
-  expect(ran.json()).toMatchObject({ error: { code: "validation_error" } })
-  expect(service.refusals).toHaveLength(1)
-  expect(service.calls).toHaveLength(1)
+  for (const domain of ["EVENTS", "inbox"]) {
+    const ran = await runCli(["personal", "api", "member-snapshot-data", "--domain", domain, "--json"], { service })
+    expect(ran.code).toBe(2)
+    expect(ran.json()).toMatchObject({ error: { code: "validation_error" } })
+  }
+  expect(service.calls).toEqual([])
+  const known = await runCli(["personal", "api", "member-snapshot-data", "--domain", "Events", "--json"], { service })
+  expect(known.json()).toMatchObject({ error: { reason: "snapshot.no-data" } })
 })
 
-it("api member-change-logs refuses a count past LinkedIn's 50 before sending anything", async () => {
+it("a page index below 0 or a count outside LinkedIn's 1 to 50 is refused before anything is sent", async () => {
   const service = fakeLinkedIn()
-  const ran = await runCli(["personal", "api", "member-change-logs", "--count", "51", "--json"], { service })
-  expect(ran.code).toBe(2)
+  for (const argv of [
+    ["member-snapshot-data", "--start=-1"],
+    ["member-change-logs", "--count", "0"],
+    ["member-change-logs", "--count", "51"],
+  ])
+    expect((await runCli(["personal", "api", ...argv, "--json"], { service })).code).toBe(2)
   expect(service.calls).toEqual([])
   const fine = await runCli(["personal", "api", "member-change-logs", "--count", "10", "--json"], { service })
   expect(fine.code).toBe(0)
@@ -108,13 +117,6 @@ it("a profile that denies a read is refused before any request", async () => {
   const ran = await runCli(["personal", "api", "member-snapshot-data", "--json"], { service })
   expect(ran.json()).toMatchObject({ error: { code: "permission_error" } })
   expect(service.calls).toEqual([])
-})
-
-it("every request goes to api.linkedin.com", async () => {
-  const service = fakeLinkedIn()
-  await runCli(["personal", "api", "member-authorizations", "--json"], { service })
-  await runCli(["personal", "api", "member-snapshot-data", "--domain", "PROFILE", "--json"], { service })
-  expect(service.calls.map((call) => call.host)).toEqual(["api.linkedin.com", "api.linkedin.com"])
 })
 
 it("LinkedIn's 429 is waited out for its Retry-After, with no real wait, and the read then answers", async () => {

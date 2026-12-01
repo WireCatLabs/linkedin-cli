@@ -1,3 +1,5 @@
+import { SNAPSHOT_DOMAINS } from "../linkedin/manifest.js"
+
 // A strict fake of LinkedIn's three DMA reads (research.md FIND-2971), from LinkedIn's pages and a third party's
 // findings until the owner's live capture corrects them. It refuses what LinkedIn refuses, so a name typed from memory
 // fails a test. Invented people at acme-test.org only (WC-TEST-8).
@@ -8,9 +10,9 @@ export const FAKE_MEMBER = "urn:li:person:fAkE0mEmBeR"
 const HOST = "api.linkedin.com"
 const VERSION = "202312"
 
-export type Row = Readonly<Record<string, string>>
+type Row = Readonly<Record<string, string>>
 
-export interface FakeCall {
+interface FakeCall {
   host: string
   method: string
   path: string
@@ -25,11 +27,10 @@ interface Answer {
 }
 
 export interface FakeOptions {
-  /** `memberAuthorizations` answers with no element, as for a token with no portability consent. */
+  /** As for a token with no portability consent. */
   noMember?: boolean
-  /** Every request with a valid token is answered with this status. */
   failWith?: number
-  /** The first request with a valid token answers 429 with this `Retry-After`, in seconds; the next ones are answered. */
+  /** `Retry-After` in seconds, once. */
   throttleOnce?: number
 }
 
@@ -56,7 +57,7 @@ const message = (from: string, slug: string, content: string, date: string) => (
   FOLDER: "INBOX",
 })
 
-export const FAKE_DOMAINS: Readonly<Record<string, readonly (readonly Row[])[]>> = {
+const DOMAINS: Readonly<Record<string, readonly (readonly Row[])[]>> = {
   PROFILE: [
     [
       {
@@ -76,87 +77,22 @@ export const FAKE_DOMAINS: Readonly<Record<string, readonly (readonly Row[])[]>>
   INVITATIONS: [],
 }
 
-// LinkedIn's snapshot-domain page (updated 2026-08-26), case-sensitive, less EVENTS, LOGIN and EASYAPPLY_BLOCKING,
-// which a third party found to answer 400 live, plus `Events`, which they found to work in EVENTS' place.
-const KNOWN_DOMAINS = new Set([
-  "ADS_CLICKED",
-  "MEMBER_FOLLOWING",
-  "RICH_MEDIA",
-  "SEARCHES",
-  "INFERENCE_TAKEOUT",
-  "ALL_COMMENTS",
-  "CONTACTS",
-  "RECEIPTS",
-  "AD_TARGETING",
-  "REGISTRATION",
-  "REVIEWS",
-  "ARTICLES",
-  "PATENTS",
-  "GROUPS",
-  "COMPANY_FOLLOWS",
-  "INVITATIONS",
-  "PHONE_NUMBERS",
-  "CONNECTIONS",
-  "EMAIL_ADDRESSES",
-  "JOB_POSTINGS",
-  "JOB_APPLICATIONS",
-  "JOB_SEEKER_PREFERENCES",
-  "LEARNING",
-  "INBOX",
-  "SAVED_JOBS",
-  "SAVED_JOB_ALERTS",
-  "PROFILE",
-  "SKILLS",
-  "POSITIONS",
-  "EDUCATION",
-  "TEST_SCORES",
-  "CAUSES_YOU_CARE_ABOUT",
-  "PUBLICATIONS",
-  "PROJECTS",
-  "ORGANIZATIONS",
-  "LANGUAGES",
-  "HONORS",
-  "COURSES",
-  "CERTIFICATIONS",
-  "RECOMMENDATIONS",
-  "ENDORSEMENTS",
-  "MEMBER_SHARE_INFO",
-  "SECURITY_CHALLENGE_PIPE",
-  "TRUSTED_GRAPH",
-  "MARKETPLACE_ENGAGEMENTS",
-  "MARKETPLACE_PROVIDERS",
-  "MARKETPLACE_OPPORTUNITIES",
-  "ACTOR_SAVE_ITEM",
-  "JOB_APPLICANT_SAVED_ANSWERS",
-  "TALENT_QUESTION_SAVED_RESPONSE",
-  "PROFILE_SUMMARY",
-  "ALL_LIKES",
-  "ALL_VOTES",
-  "RECEIPTS_LBP",
-  "LEARNING_COACH_AI_TAKEOUT",
-  "LEARNING_COACH_INBOX",
-  "LEARNING_ROLEPLAY_INBOX",
-  "VOLUNTEERING_EXPERIENCES",
-  "ACCOUNT_HISTORY",
-  "INSTANT_REPOSTS",
-  "IDENTITY_CREDENTIALS_AND_ASSETS",
-  "ADS_LAN",
-  "PREMIUM_NOTES",
-  "Events",
-])
+const KNOWN_DOMAINS = new Set<string>(SNAPSHOT_DOMAINS)
 
 // LinkedIn's page gives only the phrase "No data found for this memberId"; the whole body is assumed until the capture.
 const NO_DATA: Answer = { status: 404, body: { message: "No data found for this memberId.", status: 404 } }
+// Assumed until the live capture: that LinkedIn refuses an unknown parameter, path or method with 400, and the code.
 const badRequest = (message: string): Answer => ({ status: 400, body: { code: "BAD_REQUEST", message, status: 400 } })
 
 const pagesOf = (domain: string | undefined) =>
   domain === undefined
-    ? Object.entries(FAKE_DOMAINS).flatMap(([name, pages]) => pages.map((rows) => ({ domain: name, rows })))
-    : (FAKE_DOMAINS[domain] ?? []).map((rows) => ({ domain, rows }))
+    ? Object.entries(DOMAINS).flatMap(([name, pages]) => pages.map((rows) => ({ domain: name, rows })))
+    : (DOMAINS[domain] ?? []).map((rows) => ({ domain, rows }))
 
+// As LinkedIn's own sample next link: count=10&domain=PROFILE&q=criteria&start=1.
 const pagingLinks = (start: number, domain: string | undefined, more: boolean) => {
   const href = (at: number) =>
-    `/rest/memberSnapshotData?q=criteria${domain === undefined ? "" : `&domain=${domain}`}&start=${at}`
+    `/rest/memberSnapshotData?count=10${domain === undefined ? "" : `&domain=${domain}`}&q=criteria&start=${at}`
   return [
     ...(start > 0 ? [{ type: "application/json", rel: "prev", href: href(start - 1) }] : []),
     ...(more ? [{ type: "application/json", rel: "next", href: href(start + 1) }] : []),
@@ -242,6 +178,7 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
     if (throttle !== undefined) {
       const seconds = throttle
       throttle = undefined
+      // The 429 is documented; its body and code are assumed until the live capture.
       return {
         status: 429,
         body: { code: "TOO_MANY_REQUESTS", message: "Too many requests", status: 429 },

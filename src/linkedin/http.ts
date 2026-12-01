@@ -1,9 +1,9 @@
 import { CliError } from "@wirecat/cli-base"
 import type { ManifestOperation } from "@wirecat/cli-base/codegen/runtime"
+import type { OperationId } from "./manifest.js"
 
 /**
- * What every request carries. The snapshot endpoint takes only version 202312 and answers any other with 426
- * NONEXISTENT_VERSION:
+ * The snapshot endpoint takes only version 202312 and answers any other with 426 NONEXISTENT_VERSION:
  * https://learn.microsoft.com/en-us/linkedin/dma/member-data-portability/shared/member-snapshot-api
  * LinkedIn's REST APIs use Rest.li protocol 2.0:
  * https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/protocol-version
@@ -13,8 +13,10 @@ export const LINKEDIN_HEADERS = { "linkedin-version": LINKEDIN_VERSION, "x-restl
 
 export const NO_DATA = "LinkedIn has no snapshot page there: the pages ended, or the domain is empty"
 
-export const NEW_TOKEN =
+const NEW_TOKEN =
   "make a new token in LinkedIn's OAuth Token Generator (scope r_dma_portability_self_serve) and run session start again"
+
+const SNAPSHOT: OperationId = "memberSnapshotData"
 
 /**
  * LinkedIn's refusals that mean more than their status. 401: the token expired (no refresh token exists) or was
@@ -31,7 +33,7 @@ export const linkedinFailure = (
       status,
       reason: "session.expired",
     })
-  if (status === 404 && operation.id === "memberSnapshotData")
+  if (status === 404 && operation.id === SNAPSHOT)
     return new CliError("not_found", NO_DATA, {
       status,
       reason: "snapshot.no-data",

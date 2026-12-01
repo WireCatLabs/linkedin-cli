@@ -9,7 +9,11 @@ it("session start checks the token with memberAuthorizations before keeping it; 
   const keyring = memoryKeyring()
   const service = fakeLinkedIn()
   const started = await runCli(["personal", "session", "start", "--json"], { keyring, service, stdin: FAKE_TOKEN })
-  expect(started.json().item).toMatchObject({ verified: true, id: FAKE_MEMBER })
+  expect(started.json().item).toMatchObject({
+    verified: true,
+    id: FAKE_MEMBER,
+    consented_at: "2026-01-01T00:00:00.000Z",
+  })
   expect(service.calls).toEqual([
     expect.objectContaining({
       path: "/rest/memberAuthorizations",
