@@ -11,6 +11,7 @@ const VERSION = "202312"
 export type Row = Readonly<Record<string, string>>
 
 export interface FakeCall {
+  host: string
   method: string
   path: string
   query: Record<string, string>
@@ -24,13 +25,11 @@ interface Answer {
 }
 
 export interface FakeOptions {
-  /** Each domain's pages, in order; one page is one element of rows. A domain with `[]` is known and empty. */
-  domains?: Readonly<Record<string, readonly (readonly Row[])[]>>
   /** `memberAuthorizations` answers with no element, as for a token with no portability consent. */
   noMember?: boolean
   /** Every request with a valid token is answered with this status. */
   failWith?: number
-  /** The first request answers 429 with this `Retry-After`, in seconds; the next ones are answered. */
+  /** The first request with a valid token answers 429 with this `Retry-After`, in seconds; the next ones are answered. */
   throttleOnce?: number
 }
 
@@ -50,7 +49,7 @@ const message = (from: string, slug: string, content: string, date: string) => (
   FROM: from,
   "SENDER PROFILE URL": `https://www.linkedin.com/in/${slug}`,
   TO: "Test Owner",
-  "RECIPIENT PROFILE URLS": "https://www.linkedin.com/in/test-owner",
+  "RECIPIENT PROFILE URLS": "https://www.linkedin.com/in/acme-test-owner",
   DATE: date,
   SUBJECT: "",
   CONTENT: content,
@@ -70,34 +69,90 @@ export const FAKE_DOMAINS: Readonly<Record<string, readonly (readonly Row[])[]>>
       },
     ],
   ],
-  CONNECTIONS: [[person("Anna", "Testova", "anna-testova"), person("Ben", "Sample", "ben-sample")]],
+  CONNECTIONS: [[person("Anna", "Testova", "acme-test-person-1"), person("Ben", "Sample", "acme-test-person-2")]],
   INBOX: [
-    [message("Anna Testova", "anna-testova", "Hello from the fake", "2026-01-03 10:00:00 UTC")],
-    [message("Ben Sample", "ben-sample", "A job at Acme Test?", "2026-01-04 11:00:00 UTC")],
+    [message("Anna Testova", "acme-test-person-1", "Hello from the fake", "2026-01-03 10:00:00 UTC")],
+    [message("Ben Sample", "acme-test-person-2", "A job at Acme Test?", "2026-01-04 11:00:00 UTC")],
   ],
   INVITATIONS: [],
 }
 
-// The domains LinkedIn lists (snapshot-domain page), as far as these tests need them, plus `Events`, which a third
-// party found to work live where the listed `EVENTS` answers 400.
+// LinkedIn's snapshot-domain page (updated 2026-08-26), case-sensitive, less EVENTS, LOGIN and EASYAPPLY_BLOCKING,
+// which a third party found to answer 400 live, plus `Events`, which they found to work in EVENTS' place.
 const KNOWN_DOMAINS = new Set([
-  "PROFILE",
-  "CONNECTIONS",
-  "INBOX",
-  "INVITATIONS",
-  "ARTICLES",
-  "MEMBER_SHARE_INFO",
+  "ADS_CLICKED",
+  "MEMBER_FOLLOWING",
+  "RICH_MEDIA",
+  "SEARCHES",
+  "INFERENCE_TAKEOUT",
   "ALL_COMMENTS",
+  "CONTACTS",
+  "RECEIPTS",
+  "AD_TARGETING",
+  "REGISTRATION",
+  "REVIEWS",
+  "ARTICLES",
+  "PATENTS",
+  "GROUPS",
+  "COMPANY_FOLLOWS",
+  "INVITATIONS",
+  "PHONE_NUMBERS",
+  "CONNECTIONS",
+  "EMAIL_ADDRESSES",
+  "JOB_POSTINGS",
+  "JOB_APPLICATIONS",
+  "JOB_SEEKER_PREFERENCES",
+  "LEARNING",
+  "INBOX",
+  "SAVED_JOBS",
+  "SAVED_JOB_ALERTS",
+  "PROFILE",
+  "SKILLS",
+  "POSITIONS",
+  "EDUCATION",
+  "TEST_SCORES",
+  "CAUSES_YOU_CARE_ABOUT",
+  "PUBLICATIONS",
+  "PROJECTS",
+  "ORGANIZATIONS",
+  "LANGUAGES",
+  "HONORS",
+  "COURSES",
+  "CERTIFICATIONS",
+  "RECOMMENDATIONS",
+  "ENDORSEMENTS",
+  "MEMBER_SHARE_INFO",
+  "SECURITY_CHALLENGE_PIPE",
+  "TRUSTED_GRAPH",
+  "MARKETPLACE_ENGAGEMENTS",
+  "MARKETPLACE_PROVIDERS",
+  "MARKETPLACE_OPPORTUNITIES",
+  "ACTOR_SAVE_ITEM",
+  "JOB_APPLICANT_SAVED_ANSWERS",
+  "TALENT_QUESTION_SAVED_RESPONSE",
+  "PROFILE_SUMMARY",
+  "ALL_LIKES",
+  "ALL_VOTES",
+  "RECEIPTS_LBP",
+  "LEARNING_COACH_AI_TAKEOUT",
+  "LEARNING_COACH_INBOX",
+  "LEARNING_ROLEPLAY_INBOX",
+  "VOLUNTEERING_EXPERIENCES",
+  "ACCOUNT_HISTORY",
+  "INSTANT_REPOSTS",
+  "IDENTITY_CREDENTIALS_AND_ASSETS",
+  "ADS_LAN",
+  "PREMIUM_NOTES",
   "Events",
 ])
 
 const NO_DATA: Answer = { status: 404, body: { message: "No data found for this memberId.", status: 404 } }
-const badRequest = (message: string): Answer => ({ status: 400, body: { message, status: 400 } })
+const badRequest = (message: string): Answer => ({ status: 400, body: { code: "BAD_REQUEST", message, status: 400 } })
 
-const pagesOf = (domains: FakeOptions["domains"] & object, domain: string | undefined) =>
+const pagesOf = (domain: string | undefined) =>
   domain === undefined
-    ? Object.entries(domains).flatMap(([name, pages]) => pages.map((rows) => ({ domain: name, rows })))
-    : (domains[domain] ?? []).map((rows) => ({ domain, rows }))
+    ? Object.entries(FAKE_DOMAINS).flatMap(([name, pages]) => pages.map((rows) => ({ domain: name, rows })))
+    : (FAKE_DOMAINS[domain] ?? []).map((rows) => ({ domain, rows }))
 
 const pagingLinks = (start: number, domain: string | undefined, more: boolean) => {
   const href = (at: number) =>
@@ -110,7 +165,6 @@ const pagingLinks = (start: number, domain: string | undefined, more: boolean) =
 
 /** LinkedIn's API, answering through `fetch`. `calls` holds every request; `refusals` every one it turned away. */
 export const fakeLinkedIn = (options: FakeOptions = {}) => {
-  const domains = options.domains ?? FAKE_DOMAINS
   const calls: FakeCall[] = []
   const refusals: string[] = []
   let throttle = options.throttleOnce
@@ -142,14 +196,14 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
       }
     },
     "/rest/memberSnapshotData": ({ query }) => {
-      const unknown = unknownParameter(query, ["q", "domain", "start", "count"])
+      const unknown = unknownParameter(query, ["q", "domain", "start"])
       if (unknown) return badRequest(`Unknown query parameter ${unknown}`)
       if (query.q !== "criteria") return badRequest("Invalid finder")
       if (query.domain !== undefined && !KNOWN_DOMAINS.has(query.domain))
         return badRequest(`Invalid snapshot domain ${query.domain}`)
       if (query.start !== undefined && !/^\d+$/.test(query.start)) return badRequest("Invalid start")
       const start = Number(query.start ?? 0)
-      const pages = pagesOf(domains, query.domain)
+      const pages = pagesOf(query.domain)
       const page = pages[start]
       if (!page) return NO_DATA
       return {
@@ -190,11 +244,12 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
       throttle = undefined
       return {
         status: 429,
-        body: { message: "Too many requests", status: 429 },
+        body: { code: "TOO_MANY_REQUESTS", message: "Too many requests", status: 429 },
         headers: { "retry-after": `${seconds}` },
       }
     }
-    if (options.failWith) return { status: options.failWith, body: { message: "scripted", status: options.failWith } }
+    if (options.failWith)
+      return { status: options.failWith, body: { code: "SCRIPTED", message: "scripted", status: options.failWith } }
     const route = routes[call.path]
     if (!route || call.method !== "GET") return badRequest(`Unknown endpoint ${call.method} ${call.path}`)
     return route(call)
@@ -204,6 +259,7 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
     const url = new URL(input instanceof Request ? input.url : input)
     const headers = new Headers(input instanceof Request ? input.headers : init.headers)
     const call: FakeCall = {
+      host: url.host,
       method: init.method ?? (input instanceof Request ? input.method : "GET"),
       path: url.pathname,
       query: Object.fromEntries(url.searchParams),

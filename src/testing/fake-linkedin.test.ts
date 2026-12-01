@@ -44,13 +44,18 @@ it("answers one element per snapshot page, and LinkedIn's 404 past the last one"
   expect((await get(service, "/memberSnapshotData?q=criteria&domain=INVITATIONS")).status).toBe(404)
 })
 
-it("refuses an unknown domain, an unknown parameter and a count outside 1 to 50 with 400", async () => {
+it("refuses an unknown domain, an unknown parameter and a count outside 1 to 50 with 400, code and all", async () => {
   const service = fakeLinkedIn()
-  expect((await get(service, "/memberSnapshotData?q=criteria&domain=EVENTS")).status).toBe(400)
+  expect(await get(service, "/memberSnapshotData?q=criteria&domain=EVENTS")).toMatchObject({
+    status: 400,
+    body: { code: expect.any(String), message: expect.any(String), status: 400 },
+  })
+  expect((await get(service, "/memberSnapshotData?q=criteria&count=10")).status).toBe(400)
+  expect((await get(service, "/memberSnapshotData?q=criteria&domain=Events")).status).toBe(404)
   expect((await get(service, "/memberSnapshotData?q=criteria&page=1")).status).toBe(400)
   expect((await get(service, "/memberChangeLogs?q=memberAndApplication&count=0")).status).toBe(400)
   expect((await get(service, "/memberChangeLogs?q=memberAndApplication&count=51")).status).toBe(400)
-  expect(service.refusals).toHaveLength(4)
+  expect(service.refusals).toHaveLength(5)
 })
 
 it("reaches no host but LinkedIn's", async () => {
