@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs"
 import { Readable } from "node:stream"
-import { type KeyringStore, memoryKeyring } from "@wirecat/cli-base"
+import { type KeyringStore, memoryKeyring, type SleepLike } from "@wirecat/cli-base"
 import { pacePathFor, type RunOptions } from "@wirecat/cli-core"
 import type { ServiceEnvironment } from "../context.js"
 import { IDENTITY } from "../identity.js"
@@ -27,6 +27,7 @@ export const runCli = async (
     stdin,
     env,
     answer,
+    sleep,
   }: {
     service?: { fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response> }
     keyring?: KeyringStore
@@ -34,6 +35,8 @@ export const runCli = async (
     env?: NodeJS.ProcessEnv
     /** The owner's answer to a question; cli-core never asks under --json, so a test of `ask` leaves it out. */
     answer?: (question: string) => string | null
+    /** In place of a real wait; a test of LinkedIn's 429 records the waits instead. */
+    sleep?: SleepLike
   } = {},
 ): Promise<Ran> => {
   const out: string[] = []
@@ -50,6 +53,7 @@ export const runCli = async (
     },
     ...(env ? { env: { ...process.env, ...env } } : {}),
     ...(answer ? { answer } : {}),
+    ...(sleep ? { sleep } : {}),
     ...(stdin === undefined ? {} : { stdin: Object.assign(Readable.from([stdin]), { isTTY: false }) }),
   }
   const code = await run(argv, options)

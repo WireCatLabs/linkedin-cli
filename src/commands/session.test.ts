@@ -71,11 +71,12 @@ it("session start refuses a storage it does not know, before asking for the toke
   expect(err).toContain("--credential-storage takes keyring or file")
 })
 
-it("a refused token is session.expired with the steps to make a new one, and nothing is kept", async () => {
+it("a token LinkedIn refuses at session start says what to check, the EEA limit included, and nothing is kept", async () => {
   const keyring = memoryKeyring()
   const refused = await runCli(["personal", "session", "start", "--json"], { keyring, stdin: "wrong0token" })
-  expect(refused.json()).toMatchObject({ error: { code: "authentication_error", reason: "session.expired" } })
-  expect(JSON.stringify(refused.json())).toContain("OAuth Token Generator")
+  expect(refused.json()).toMatchObject({ error: { code: "authentication_error", reason: "session.token-refused" } })
+  for (const hint of ["copied whole", "OAuth Token Generator", "EEA or Switzerland"])
+    expect(JSON.stringify(refused.json())).toContain(hint)
   expect(refused.err).not.toContain("wrong0token")
   const status = await runCli(["personal", "session", "status", "--json"], { keyring })
   expect(status.json().item).toMatchObject({ state: "missing" })

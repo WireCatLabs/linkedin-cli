@@ -11,6 +11,8 @@ import type { ManifestOperation } from "@wirecat/cli-base/codegen/runtime"
 export const LINKEDIN_VERSION = "202312"
 export const LINKEDIN_HEADERS = { "linkedin-version": LINKEDIN_VERSION, "x-restli-protocol-version": "2.0.0" }
 
+export const NO_DATA = "LinkedIn has no snapshot page there: the pages ended, or the domain is empty"
+
 export const NEW_TOKEN =
   "make a new token in LinkedIn's OAuth Token Generator (scope r_dma_portability_self_serve) and run session start again"
 
@@ -30,14 +32,10 @@ export const linkedinFailure = (
       reason: "session.expired",
     })
   if (status === 404 && operation.id === "memberSnapshotData")
-    return new CliError(
-      "not_found",
-      "LinkedIn has no snapshot page there: the pages ended, or the domain holds no data",
-      {
-        status,
-        reason: "snapshot.no-data",
-      },
-    )
+    return new CliError("not_found", NO_DATA, {
+      status,
+      reason: "snapshot.no-data",
+    })
   if (status === 426)
     return new CliError("provider_error", `LinkedIn no longer serves API version ${LINKEDIN_VERSION}; update lnkd`, {
       status,
@@ -45,3 +43,18 @@ export const linkedinFailure = (
     })
   return undefined
 }
+
+/**
+ * A 401 while `session start` checks a token the owner just pasted is rarely an expiry: more often a token cut short,
+ * one from another app or scope, or a member LinkedIn does not offer the API to.
+ */
+export const signInFailure = (status: number, answer: unknown, operation: ManifestOperation): CliError | undefined =>
+  status === 401
+    ? new CliError(
+        "authentication_error",
+        "LinkedIn refused this token: check that it is copied whole, made in the OAuth Token Generator for your app " +
+          "with the scope r_dma_portability_self_serve, and that you are a member in the EEA or Switzerland, the only " +
+          "members LinkedIn offers this API to",
+        { status, reason: "session.token-refused" },
+      )
+    : linkedinFailure(status, answer, operation)

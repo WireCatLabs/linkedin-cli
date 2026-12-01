@@ -4,6 +4,7 @@ import type { Command } from "commander"
 import { configuration } from "../config.js"
 import { contextOf } from "../context.js"
 import { IDENTITY, SERVICE } from "../identity.js"
+import { signInFailure } from "../linkedin/http.js"
 import { linkedinCall, serviceFetch } from "./api.js"
 
 const GUIDE = `## Only for LinkedIn members in the EEA and Switzerland
@@ -41,7 +42,7 @@ export const sessionCommand = (): Command =>
     guide: GUIDE,
     endNote: "It leaves your LinkedIn app and its token as they are; revoke the token on LinkedIn to end it there.",
     verify: async (command, token) => {
-      const call = linkedinCall(command, () => token, serviceFetch(contextOf(command).environment))
+      const call = linkedinCall(command, () => token, serviceFetch(contextOf(command).environment), signInFailure)
       const answer = (await call("memberAuthorizations", {
         path: {},
         query: { q: "memberAndApplication" },

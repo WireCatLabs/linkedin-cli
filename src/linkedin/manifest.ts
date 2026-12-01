@@ -2,8 +2,8 @@ import type { ManifestOperation } from "@wirecat/cli-base/codegen/runtime"
 import type { ServiceApiManifest } from "@wirecat/cli-core"
 
 // LinkedIn publishes no OpenAPI or other machine-readable description of the DMA API, so the three reads are written
-// here from its pages, in the shape cli-core's generator writes (`generated/manifest.ts` in a CLI with a spec).
-const DOCS = "https://learn.microsoft.com/en-us/linkedin/dma/member-data-portability/shared"
+// here from its pages (member-snapshot-api and member-changelog-api under LinkedIn's DMA docs), in the shape
+// cli-core's generator writes. No link here: a host named in the source must be one the CLI contacts (WC-CMD-32).
 
 const read = (
   operation: Omit<ManifestOperation, "binding" | "effect" | "tags"> & { path: string },
@@ -13,8 +13,8 @@ const read = (
 }
 
 /**
- * The finder every DMA read names. It is required and has one value, so the command sends it without a flag: the
- * generated command sends a required parameter's default.
+ * The finder every DMA read names. It has one value, so it is the parameter's default: the command sends it when
+ * `--q` is left out, and refuses any other value.
  */
 const finder = (value: string) =>
   ({
@@ -31,7 +31,6 @@ export const OPERATIONS = [
     command: "member-authorizations",
     path: "/memberAuthorizations",
     summary: "whose the token is: the member's id and when they consented",
-    description: `${DOCS}/member-changelog-api`,
     parameters: [finder("memberAndApplication")],
   }),
   read({
@@ -39,7 +38,6 @@ export const OPERATIONS = [
     command: "member-snapshot-data",
     path: "/memberSnapshotData",
     summary: "one page of the member's full data copy: one domain's rows, such as INBOX or CONNECTIONS",
-    description: `${DOCS}/member-snapshot-api`,
     parameters: [
       finder("criteria"),
       {
@@ -63,7 +61,6 @@ export const OPERATIONS = [
     command: "member-change-logs",
     path: "/memberChangeLogs",
     summary: "the member's changes of the last 28 days, since they consented",
-    description: `${DOCS}/member-changelog-api`,
     parameters: [
       finder("memberAndApplication"),
       {
@@ -91,7 +88,6 @@ export const MANIFEST: ServiceApiManifest = {
   security: [{ bearer: [] }],
 }
 
-/** What the API has and lnkd leaves out, each with why; `api show` names the reason. */
 export const EXCLUDED = [
   {
     id: "memberAuthorizations.create",

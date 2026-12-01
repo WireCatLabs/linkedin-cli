@@ -16,7 +16,7 @@ export const IDENTITY: AppIdentity = {
     "portability API, read-only, for agents",
   version: VERSION,
   issues: "https://github.com/WireCatLabs/linkedin-cli/issues/new",
-  messenger: true,
+  messenger: false,
   contentLanguages: ["en", "ru", "es"],
   errors: { reasons: REASONS, details: [] },
 }

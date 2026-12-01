@@ -8,7 +8,6 @@ import {
 import { IDENTITY, SERVICE } from "./identity.js"
 import { MANIFEST } from "./linkedin/manifest.js"
 
-/** LinkedIn's three DMA reads as the `api` group; each command is checked against its own path (`api.member-snapshot-data`). */
 export const API = {
   manifest: MANIFEST,
   service: SERVICE,

@@ -7,13 +7,15 @@ import { DESKTOP, IDENTITY } from "../identity.js"
 import { LINKEDIN_HEADERS, LINKEDIN_VERSION, linkedinFailure } from "../linkedin/http.js"
 import { EXCLUDED } from "../linkedin/manifest.js"
 
-/** The service's hosts and nothing else (WC-CMD-32), over the test's fake when it gives one. */
 export const serviceFetch = (environment: ServiceEnvironment) => hostsFetch(DESKTOP.hosts, environment.fetch)
 
 /** The profile's pace and cli-base's retry of reads, which waits out a 429's `Retry-After`. */
 export const linkedinFetch = (command: Command) => {
   const { environment, env, profile } = contextOf(command)
-  return retrying(serviceFetch(environment), { pacer: new Pacer(pacePathFor(IDENTITY, profile, env), PACE) })
+  return retrying(serviceFetch(environment), {
+    pacer: new Pacer(pacePathFor(IDENTITY, profile, env), PACE),
+    ...(environment.sleep ? { sleep: environment.sleep } : {}),
+  })
 }
 
 /**
@@ -38,13 +40,17 @@ export const API_OPTIONS = {
 
 export const apiCommand = (): Command => serviceApiCommand(API_OPTIONS)
 
-/** The same reads from code (the session's check, and the sync later), with a token the caller holds. */
-export const linkedinCall = (command: Command, token: () => string, fetch = API_OPTIONS.fetch(command)) =>
+export const linkedinCall = (
+  command: Command,
+  token: () => string,
+  fetch = API_OPTIONS.fetch(command),
+  failure = API_OPTIONS.failure,
+) =>
   serviceApiCall({
     manifest: API.manifest,
     service: API.service,
     fetch,
     token,
     headers: API_OPTIONS.headers,
-    failure: API_OPTIONS.failure,
+    failure,
   })

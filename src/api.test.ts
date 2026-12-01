@@ -60,7 +60,7 @@ it("api member-snapshot-data reads one page by its index, and past the last one 
 it("api member-snapshot-data without a domain walks every domain with data, one page each", async () => {
   const service = fakeLinkedIn()
   const domains: string[] = []
-  for (let start = 0; ; start++) {
+  for (let start = 0; start < 10; start++) {
     const ran = await runCli(["personal", "api", "member-snapshot-data", "--start", String(start), "--json"], {
       service,
     })
@@ -110,10 +110,25 @@ it("a profile that denies a read is refused before any request", async () => {
   expect(service.calls).toEqual([])
 })
 
-it("a request never leaves api.linkedin.com", async () => {
+it("every request goes to api.linkedin.com", async () => {
   const service = fakeLinkedIn()
   await runCli(["personal", "api", "member-authorizations", "--json"], { service })
-  expect(service.calls.every((call) => call.path.startsWith("/rest/"))).toBe(true)
+  await runCli(["personal", "api", "member-snapshot-data", "--domain", "PROFILE", "--json"], { service })
+  expect(service.calls.map((call) => call.host)).toEqual(["api.linkedin.com", "api.linkedin.com"])
+})
+
+it("LinkedIn's 429 is waited out for its Retry-After, with no real wait, and the read then answers", async () => {
+  const service = fakeLinkedIn({ throttleOnce: 7 })
+  const waits: number[] = []
+  const ran = await runCli(["personal", "api", "member-authorizations", "--json"], {
+    service,
+    sleep: async (ms) => {
+      waits.push(ms)
+    },
+  })
+  expect(ran.code).toBe(0)
+  expect(service.calls).toHaveLength(2)
+  expect(waits).toContain(7000)
 })
 
 it("api show names the version every read sends, and why the write LinkedIn offers is left out", async () => {
