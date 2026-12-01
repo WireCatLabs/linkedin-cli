@@ -71,6 +71,9 @@ Languages: en, ru, es.
 - **No refresh exists.** A 401 on any later call is `session.expired`, with the steps to make a new token; never a
   retry loop. A 401 while `session start` checks a token just pasted is `session.token-refused`: it names what to
   check (the token copied whole, its app and scope, a member in the EEA or Switzerland).
+- **The fixed `--domain` list is a trade-off.** A domain LinkedIn adds later is refused by
+  `api member-snapshot-data --domain` until a new lnkd release. The sync reads without `--domain`, so it is not
+  affected. The list exists so that a typo does not spend the member's daily request limit.
 - **Pace:** 30 requests a minute, burst 3. LinkedIn publishes no number, only daily limits per app and member.
 
 ## Known differences from github-cli
