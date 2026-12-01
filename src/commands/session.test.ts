@@ -97,3 +97,9 @@ it("a saved token that expired is session.expired at the next read", async () =>
   expect(expired.code).toBe(4)
   expect(expired.json()).toMatchObject({ error: { code: "authentication_error", reason: "session.expired" } })
 })
+
+it("session status --check on a saved token LinkedIn now refuses is session.expired, not a sign-in hint", async () => {
+  const service = fakeLinkedIn({ failWith: 401 })
+  const checked = await runCli(["personal", "session", "status", "--check", "--json"], { service })
+  expect(checked.json()).toMatchObject({ error: { code: "authentication_error", reason: "session.expired" } })
+})

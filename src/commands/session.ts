@@ -4,7 +4,7 @@ import type { Command } from "commander"
 import { configuration } from "../config.js"
 import { contextOf } from "../context.js"
 import { IDENTITY, SERVICE } from "../identity.js"
-import { signInFailure } from "../linkedin/http.js"
+import { linkedinFailure, signInFailure } from "../linkedin/http.js"
 import { linkedinCall, serviceFetch } from "./api.js"
 
 const GUIDE = `## Only for LinkedIn members in the EEA and Switzerland
@@ -26,9 +26,8 @@ interface Authorization {
 }
 
 /**
- * `session start | status | end | list` (WC-ACCT-12): LinkedIn's `memberAuthorizations` says whose the token is. The
- * account is the member's URN (`urn:li:person:…`). cli-core's `manifestVerify` sends no headers, and every DMA read
- * needs `Linkedin-Version`, so the check is the same read the `api` group sends.
+ * cli-core's `manifestVerify` takes no headers and no failure hook, and every DMA read needs `Linkedin-Version`, so
+ * the check is the same read the `api` group sends, with lnkd's own refusals.
  */
 export const sessionCommand = (): Command =>
   tokenSessionCommand({
@@ -42,7 +41,9 @@ export const sessionCommand = (): Command =>
     guide: GUIDE,
     endNote: "It leaves your LinkedIn app and its token as they are; revoke the token on LinkedIn to end it there.",
     verify: async (command, token) => {
-      const call = linkedinCall(command, () => token, serviceFetch(contextOf(command).environment), signInFailure)
+      // The same check runs for `session status --check`, where a 401 means a saved token that expired.
+      const failure = command.name() === "start" ? signInFailure : linkedinFailure
+      const call = linkedinCall(command, () => token, serviceFetch(contextOf(command).environment), failure)
       const answer = (await call("memberAuthorizations", {
         path: {},
         query: { q: "memberAndApplication" },
