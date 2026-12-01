@@ -7,7 +7,7 @@ ran it · ⛔ not tested offline, with the reason and where it is checked instea
 Measured from the test run (`coverage/argv.jsonl`), not searched for — see
 [TESTING.md](TESTING.md) for how, and for the states and failures that cut across commands.
 
-**74 ✅ · 29 ⛔ · 0 ❌** — 39 commands, 64 options.
+**75 ✅ · 29 ⛔ · 0 ❌** — 39 commands, 65 options.
 
 | Command | Option | | Note |
 |---|---|---|---|
@@ -27,6 +27,7 @@ Measured from the test run (`coverage/argv.jsonl`), not searched for — see
 | `api member-snapshot-data` | `--q` | ✅ |  |
 | `api member-snapshot-data` | `--domain` | ✅ |  |
 | `api member-snapshot-data` | `--start` | ✅ |  |
+| `api member-snapshot-data` | `--count` | ✅ |  |
 | `api member-change-logs` |  | ✅ |  |
 | `api member-change-logs` | `--q` | ✅ |  |
 | `api member-change-logs` | `--count` | ✅ |  |

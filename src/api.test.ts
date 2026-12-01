@@ -56,6 +56,12 @@ it("api member-snapshot-data reads one page by its index, and past the last one 
     },
   )
   expect(past.json()).toMatchObject({ error: { code: "not_found", reason: "snapshot.no-data" } })
+  const counted = await runCli(
+    ["personal", "api", "member-snapshot-data", "--domain", "PROFILE", "--count", "10", "--json"],
+    { service },
+  )
+  expect(counted.code).toBe(0)
+  expect(service.calls.at(-1)).toMatchObject({ query: { q: "criteria", domain: "PROFILE", count: "10" } })
   expect(service.refusals).toEqual([])
 })
 

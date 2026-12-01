@@ -101,7 +101,7 @@
         "api",
         "member-authorizations"
       ],
-      "summary": "whose the token is: the member's id and when they consented — read (GET…",
+      "summary": "whose token it is: the member's id and when they consented — read (GET…",
       "effects": {
         "remote": "read",
         "local": "none"

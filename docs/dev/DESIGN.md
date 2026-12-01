@@ -32,7 +32,8 @@ for the EU's Digital Markets Act. It adds to the archive import `wcat` already h
 - **Untrusted input:** messages from other people, names and titles set by others, links
 
 No category fits cleanly: the data is a person's messages and contacts, read in bulk from a snapshot, never live.
-`messenger` gives the command words and parity until the owner decides (NEED-2976 in the plan). The identity says
+Until the owner decides (NEED-2976 in the plan), lnkd takes its command words and its parity list from the
+`messenger` category. The identity says
 `messenger: false`, as github-cli's does, until lnkd has message commands: with `true`, cli-core's help and skills
 point at `messages list` and `search messages`, which do not exist here yet.
 
@@ -53,16 +54,20 @@ Languages: en, ru, es.
 
 ## Further answers
 
-- **The API in three reads** (`src/linkedin/manifest.ts`): `memberAuthorizations` (whose the token is),
-  `memberSnapshotData` (the full copy, one domain's rows per page, `start` a page index, the end a 404 whose message
-  LinkedIn's page gives as "No data found for this memberId"; the body around it is assumed until the capture) and `memberChangeLogs` (the last 28 days of changes). Every request carries
+- **The API in three reads** (`src/linkedin/manifest.ts`): `memberAuthorizations` (whose token it is),
+  `memberSnapshotData` and `memberChangeLogs` (the last 28 days of changes). `memberSnapshotData` is the full copy,
+  one domain's rows per page, with `start` a page index. Past the last page LinkedIn answers 404. Its page gives
+  only the message "No data found for this memberId"; the rest of that body is assumed until the live capture.
+  `--domain` is an enum of LinkedIn's documented domains, corrected by a third party's live findings, so a typo is
+  refused before it spends the daily quota. Every request carries
   `Linkedin-Version: 202312`, the only version the snapshot endpoint takes, and `X-Restli-Protocol-Version: 2.0.0`.
 - **No API description exists**, so the manifest that cli-core's `serviceApiCommand` reads is written by hand in the
   generator's shape. `api list`, `api show` and one command per read come from cli-core; `POST memberAuthorizations`
   is listed as left out, with why. No `pagination` is declared: the snapshot pages by index and ends with a 404,
   which cli-core's `--all` would misread.
 - **The account is the member's URN** (`urn:li:person:…`), from `elements[0].memberComplianceAuthorizationKey.member`
-  of `memberAuthorizations`. A token whose answer names no member is refused (`session.no-member`).
+  of `memberAuthorizations`, read by `src/linkedin/member.ts`. A token whose answer names no member is refused
+  (`session.no-member`).
 - **No refresh exists.** A 401 on any later call is `session.expired`, with the steps to make a new token; never a
   retry loop. A 401 while `session start` checks a token just pasted is `session.token-refused`: it names what to
   check (the token copied whole, its app and scope, a member in the EEA or Switzerland).

@@ -49,6 +49,8 @@ and keeps it in the keyring:
 
 LinkedIn gives no refresh token. When the token expires, `lnkd` says so and names these steps again.
 
+In CI, set `LNKD_TOKEN` instead. It wins over the keyring, serves every profile, and `session end` does not clear it.
+
 ```sh
 lnkd me api member-authorizations
 lnkd me api member-snapshot-data --domain PROFILE

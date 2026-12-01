@@ -141,7 +141,7 @@ lnkd api show <operation>
 
 ### `lnkd api member-authorizations`
 
-whose the token is: the member's id and when they consented — read (GET /memberAuthorizations)
+whose token it is: the member's id and when they consented — read (GET /memberAuthorizations)
 
 ```sh
 lnkd api member-authorizations [options]
@@ -164,8 +164,9 @@ lnkd api member-snapshot-data [options]
 | Option | What it does |
 |---|---|
 | `--q <value>` | the finder, always criteria. Default: `criteria`. |
-| `--domain <value>` | one snapshot domain, such as CONNECTIONS; left out, every domain with data, one page each. |
+| `--domain <value>` | one snapshot domain, such as CONNECTIONS; left out, every domain's pages in turn, and start counts across them. |
 | `--start <value>` | the page's index, from 0; past the last page LinkedIn answers 404. |
+| `--count <value>` | the page size LinkedIn's own next link carries (10). |
 
 **Example:** `lnkd personal api member-snapshot-data`
 

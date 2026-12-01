@@ -1,6 +1,6 @@
 # Security
 
-Know where `lnkd` keeps your token and settings, what a run record holds, and how to end every browser login.
+Know where `lnkd` keeps your token and settings, what a run record holds, and how to end every login.
 The keyring, the permissions and the MCP rules that every WireCat tool shares are on the
 [shared security page](https://wirecat.dev/en/docs/security).
 
@@ -8,7 +8,10 @@ The keyring, the permissions and the MCP rules that every WireCat tool shares ar
 `api.linkedin.com`, and only reads. `session start` keeps your LinkedIn access token in the OS keyring, or in a
 private file where no keyring works; the token goes only into the request's Authorization header, never into an
 address, an answer or a run record. The token comes from your own LinkedIn app: revoke it on LinkedIn to end it
-there, and `lnkd me session end` forgets it on this computer.
+there, and `lnkd me session end` deletes the copy that `session start` kept on this computer.
+
+`LNKD_TOKEN` is for CI only. When it is set, it wins over the keyring and the file, and it serves every profile.
+`session end` does not clear it: unset the variable yourself, and revoke the token on LinkedIn.
 
 `lnkd personal mcp serve --http` listens on `127.0.0.1` only, for browser apps that reach it through your own
 tunnel. Each app logs in with a one-time code, and the server keeps a hash of each login it gives, in the state
