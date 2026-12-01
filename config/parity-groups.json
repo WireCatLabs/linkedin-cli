@@ -1,0 +1,8 @@
+[
+  {
+    "name": "lnkd",
+    "members": ["lnkd", "tg", "max", "wcat", "drive", "zm", "wa"],
+    "covers": ["commands", "upgrade"],
+    "differences": []
+  }
+]

@@ -1,0 +1,10 @@
+{
+  "comments list": "read",
+  "comments show": "read",
+  "comments create": "write",
+  "comments update": "write",
+  "store info": "read",
+  "store recover": "read",
+  "store recover run": "write",
+  "store migrate": "write"
+}
