@@ -24,6 +24,6 @@ the permissions say.
 
 A command that fails is kept as a run, for `lnkd runs list` and `runs show`. A command you add that does its work
 in `context.run` is kept when it succeeds too, unless `record` is `false` (then only failures) or it ran with
-`--no-record`. `api` and `session status --check` do their work in a run, so `--record` keeps them. `record_input` decides whether a run
-keeps the words you typed; it is `true` unless you set it to `false`. Secrets are masked either way; see
+`--no-record`. `api` and `session status --check` do their work in a run, so `--record` keeps them. `record_input`
+decides whether a run keeps the words you typed; it is `true` unless you set it to `false`. Secrets are masked either way; see
 [Security](security.md).

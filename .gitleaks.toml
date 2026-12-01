@@ -21,3 +21,8 @@ regex = '''(?:^|[^A-Za-z0-9/])(1//[A-Za-z0-9_-]{30,})'''
 secretGroup = 1
 entropy = 3.5
 keywords = ["1//"]
+
+# No rule for LinkedIn's member access token: LinkedIn publishes no format for it (its OAuth pages call it a string),
+# so a pattern would be a guess that either misses real tokens or flags ordinary text. gitleaks' default rules still
+# catch a LinkedIn app's client id next to the word "linkedin" (linkedin-client-id), and a client secret assigned to a
+# key-like name (generic-api-key); checked 2026-12-01. The test token (FAKE_TOKEN) is spelled to pass every rule.

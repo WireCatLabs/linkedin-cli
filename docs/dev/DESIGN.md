@@ -32,7 +32,9 @@ for the EU's Digital Markets Act. It adds to the archive import `wcat` already h
 - **Untrusted input:** messages from other people, names and titles set by others, links
 
 No category fits cleanly: the data is a person's messages and contacts, read in bulk from a snapshot, never live.
-`messenger` gives the command words and parity until the owner decides (NEED-2976 in the plan).
+`messenger` gives the command words and parity until the owner decides (NEED-2976 in the plan). The identity says
+`messenger: false`, as github-cli's does, until lnkd has message commands: with `true`, cli-core's help and skills
+point at `messages list` and `search messages`, which do not exist here yet.
 
 ## Commands on PATH
 
@@ -61,14 +63,20 @@ Languages: en, ru, es.
   which cli-core's `--all` would misread.
 - **The account is the member's URN** (`urn:li:person:…`), from `elements[0].memberComplianceAuthorizationKey.member`
   of `memberAuthorizations`. A token whose answer names no member is refused (`session.no-member`).
-- **No refresh exists.** A 401 is `session.expired`, with the steps to make a new token; never a retry loop.
+- **No refresh exists.** A 401 on any later call is `session.expired`, with the steps to make a new token; never a
+  retry loop. A 401 while `session start` checks a token just pasted is `session.token-refused`: it names what to
+  check (the token copied whole, its app and scope, a member in the EEA or Switzerland).
 - **Pace:** 30 requests a minute, burst 3. LinkedIn publishes no number, only daily limits per app and member.
 
 ## Known differences from github-cli
 
-- **The verify is not `manifestVerify`.** cli-core's `manifestVerify` sends no extra headers, and LinkedIn answers a
-  request without `Linkedin-Version` with 426. `src/commands/session.ts` sends the same read through
-  `serviceApiCall`, which takes headers. A cli-core gap: `manifestVerify` could take `headers`.
+- **The verify is not `manifestVerify`.** cli-core's `manifestVerify` sends no extra headers, and every DMA read asks
+  for `Linkedin-Version`. For `memberSnapshotData` the
+  [docs describe](https://learn.microsoft.com/en-us/linkedin/dma/member-data-portability/shared/member-snapshot-api)
+  a 426 `NONEXISTENT_VERSION` for any version but 202312; what `memberAuthorizations` and `memberChangeLogs` answer
+  without it is unknown until the live capture. `src/commands/session.ts` sends the same read through
+  `serviceApiCall`, which takes headers. Planned switch: cli-core gap G8 adds `headers` to `manifestVerify`; once it
+  is released, `session.ts` uses it.
 - **No generated files.** No `spec/`, `scripts/generate.ts` or `src/generated/`: the manifest is hand-written, and
   the `api` group gets no schemas.
 - **The fake is hand-written** from LinkedIn's pages and a third party's findings (`src/testing/fake-linkedin.ts`),
