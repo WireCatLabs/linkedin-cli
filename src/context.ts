@@ -14,7 +14,6 @@ import { IDENTITY, SERVICE } from "./identity.js"
 /** What a test hands `run()` beside cli-core's own: the fake service in place of the network (WC-ARCH-10). */
 export interface ServiceEnvironment extends BaseEnvironment {
   fetch?: typeof fetch
-  /** In place of a real wait when LinkedIn asks to slow down. */
   sleep?: SleepLike
 }
 

@@ -9,7 +9,6 @@ import { EXCLUDED } from "../linkedin/manifest.js"
 
 export const serviceFetch = (environment: ServiceEnvironment) => hostsFetch(DESKTOP.hosts, environment.fetch)
 
-/** The profile's pace and cli-base's retry of reads, which waits out a 429's `Retry-After`. */
 export const linkedinFetch = (command: Command) => {
   const { environment, env, profile } = contextOf(command)
   return retrying(serviceFetch(environment), {
@@ -18,11 +17,7 @@ export const linkedinFetch = (command: Command) => {
   })
 }
 
-/**
- * LinkedIn's three DMA reads, through cli-core's shared group: `api list`, `api show` and one command per read, with
- * the profile's token, pace and permissions. No schemas: the manifest is written by hand and its parameters are
- * checked from their own nodes.
- */
+/** No schemas: the manifest is written by hand and its parameters are checked from their own nodes. */
 export const API_OPTIONS = {
   ...API,
   app: IDENTITY,

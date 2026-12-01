@@ -2,8 +2,10 @@ import type { ManifestOperation } from "@wirecat/cli-base/codegen/runtime"
 import type { ServiceApiManifest } from "@wirecat/cli-core"
 
 // LinkedIn publishes no OpenAPI or other machine-readable description of the DMA API, so the three reads are written
-// here from its pages (member-snapshot-api and member-changelog-api under LinkedIn's DMA docs), in the shape
-// cli-core's generator writes. No link here: a host named in the source must be one the CLI contacts (WC-CMD-32).
+// here from its pages, in the shape cli-core's generator writes. `domain` and `start` (a page index, 404 past the end):
+// https://learn.microsoft.com/en-us/linkedin/dma/member-data-portability/shared/member-snapshot-api
+// `count` (1 to 50, 10 advised) and `startTime` (epoch milliseconds, inclusive), and memberAuthorizations:
+// https://learn.microsoft.com/en-us/linkedin/dma/member-data-portability/shared/member-changelog-api
 
 const read = (
   operation: Omit<ManifestOperation, "binding" | "effect" | "tags"> & { path: string },

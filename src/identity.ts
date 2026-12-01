@@ -26,7 +26,6 @@ export const IDENTITY: AppIdentity = {
 export const DESKTOP = {
   ...IDENTITY,
   docs: "https://github.com/WireCatLabs/linkedin-cli#readme",
-  // Every host the CLI contacts (WC-CMD-32): LinkedIn's REST API, and nothing else.
   hosts: ["api.linkedin.com"],
   tagline: "Your LinkedIn messages and contacts, read-only",
   signIn: {

@@ -54,8 +54,8 @@ Languages: en, ru, es.
 ## Further answers
 
 - **The API in three reads** (`src/linkedin/manifest.ts`): `memberAuthorizations` (whose the token is),
-  `memberSnapshotData` (the full copy, one domain's rows per page, `start` a page index, the end a 404 "No data found
-  for this memberId.") and `memberChangeLogs` (the last 28 days of changes). Every request carries
+  `memberSnapshotData` (the full copy, one domain's rows per page, `start` a page index, the end a 404 whose message
+  LinkedIn's page gives as "No data found for this memberId"; the body around it is assumed until the capture) and `memberChangeLogs` (the last 28 days of changes). Every request carries
   `Linkedin-Version: 202312`, the only version the snapshot endpoint takes, and `X-Restli-Protocol-Version: 2.0.0`.
 - **No API description exists**, so the manifest that cli-core's `serviceApiCommand` reads is written by hand in the
   generator's shape. `api list`, `api show` and one command per read come from cli-core; `POST memberAuthorizations`
@@ -70,13 +70,15 @@ Languages: en, ru, es.
 
 ## Known differences from github-cli
 
-- **The verify is not `manifestVerify`.** cli-core's `manifestVerify` sends no extra headers, and every DMA read asks
-  for `Linkedin-Version`. For `memberSnapshotData` the
+- **The verify is not `manifestVerify`.** cli-core's `manifestVerify` (3.8.12, `ManifestVerifyOptions`) takes no
+  failure hook, so it would map every refusal its own way and lose `session.token-refused`, `session.no-member` and
+  `session.expired`; it also sends no extra headers, and every DMA read asks for `Linkedin-Version`. For
+  `memberSnapshotData` the
   [docs describe](https://learn.microsoft.com/en-us/linkedin/dma/member-data-portability/shared/member-snapshot-api)
   a 426 `NONEXISTENT_VERSION` for any version but 202312; what `memberAuthorizations` and `memberChangeLogs` answer
   without it is unknown until the live capture. `src/commands/session.ts` sends the same read through
-  `serviceApiCall`, which takes headers. Planned switch: cli-core gap G8 adds `headers` to `manifestVerify`; once it
-  is released, `session.ts` uses it.
+  `serviceApiCall`, which takes both. cli-core gap G8 adds headers to `manifestVerify`; lnkd moves to it only if it
+  also gains a failure hook.
 - **No generated files.** No `spec/`, `scripts/generate.ts` or `src/generated/`: the manifest is hand-written, and
   the `api` group gets no schemas.
 - **The fake is hand-written** from LinkedIn's pages and a third party's findings (`src/testing/fake-linkedin.ts`),
