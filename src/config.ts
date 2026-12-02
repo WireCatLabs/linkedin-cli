@@ -1,7 +1,19 @@
-import { type Configuration, commandPermissions, settingsFor } from "@wirecat/cli-core"
-import { IDENTITY } from "./identity.js"
+import {
+  type Configuration,
+  commandPermissions,
+  type ServiceApiPermissionsInput,
+  serviceApiPermissions,
+  settingsFor,
+} from "@wirecat/cli-core"
+import { IDENTITY, SERVICE } from "./identity.js"
+import { MANIFEST } from "./linkedin/manifest.js"
 
-/** Each command is checked against its own path (`notes.list`); add the keys a command checks inside itself. */
-export const permissions = commandPermissions()
+export const API = {
+  manifest: MANIFEST,
+  service: SERVICE,
+  limits: { effects: ["read"] },
+} satisfies ServiceApiPermissionsInput & { service: string }
+
+export const permissions = commandPermissions(serviceApiPermissions(API))
 
 export const configuration: Configuration = settingsFor(IDENTITY, { permissions })

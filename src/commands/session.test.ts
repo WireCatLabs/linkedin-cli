@@ -2,14 +2,26 @@ import { brokenKeyring, memoryKeyring } from "@wirecat/cli-base"
 import { ProfileTokenStore } from "@wirecat/cli-core"
 import { expect, it } from "vitest"
 import { IDENTITY } from "../identity.js"
-import { FAKE_TOKEN, fakeComments } from "../testing/fake-comments.js"
+import { FAKE_MEMBER, FAKE_TOKEN, fakeLinkedIn } from "../testing/fake-linkedin.js"
 import { runCli } from "../testing/harness.js"
 
-it("session start reads the token from stdin and checks it before keeping it; status, list and end", async () => {
+it("session start checks the token with memberAuthorizations before keeping it; status, list and end", async () => {
   const keyring = memoryKeyring()
-  const service = fakeComments()
+  const service = fakeLinkedIn()
   const started = await runCli(["personal", "session", "start", "--json"], { keyring, service, stdin: FAKE_TOKEN })
-  expect(started.json().item).toMatchObject({ verified: true, id: "u1" })
+  expect(started.json().item).toMatchObject({
+    verified: true,
+    id: FAKE_MEMBER,
+    consented_at: "2026-01-01T00:00:00.000Z",
+  })
+  expect(service.calls).toEqual([
+    expect.objectContaining({
+      path: "/rest/memberAuthorizations",
+      query: { q: "memberAndApplication" },
+      headers: expect.objectContaining({ "linkedin-version": "202312", "x-restli-protocol-version": "2.0.0" }),
+    }),
+  ])
+  expect(service.refusals).toEqual([])
   const status = await runCli(["personal", "session", "status", "--check", "--json"], { keyring, service })
   expect(status.json().item).toMatchObject({ state: "saved", token_from: "keyring", verified: true })
   expect((await runCli(["session", "list", "--json"], { keyring })).json().items).toContainEqual(
@@ -18,6 +30,19 @@ it("session start reads the token from stdin and checks it before keeping it; st
   expect((await runCli(["personal", "session", "end", "--json"], { keyring })).code).toBe(0)
   const ended = await runCli(["personal", "session", "status", "--json"], { keyring })
   expect(ended.json().item).toMatchObject({ state: "missing" })
+})
+
+it("session start --help says the EEA limit before the steps that make a token", async () => {
+  const { out } = await runCli(["personal", "session", "start", "--help"])
+  const eea = out.indexOf("Only for LinkedIn members in the EEA and Switzerland\n")
+  expect(eea).toBeGreaterThan(-1)
+  for (const step of [
+    "Member Data Portability (Member) Default Company",
+    "Member Data Portability API (Member)",
+    "OAuth Token Generator",
+    "r_dma_portability_self_serve",
+  ])
+    expect(out.indexOf(step, eea)).toBeGreaterThan(eea)
 })
 
 it("session start --credential-storage file keeps the token in a private file instead of the keyring", async () => {
@@ -50,10 +75,35 @@ it("session start refuses a storage it does not know, before asking for the toke
   expect(err).toContain("--credential-storage takes keyring or file")
 })
 
-it("session start keeps nothing when the service refuses the token", async () => {
+it("a token LinkedIn refuses at session start says what to check, the EEA limit included, and nothing is kept", async () => {
   const keyring = memoryKeyring()
   const refused = await runCli(["personal", "session", "start", "--json"], { keyring, stdin: "wrong0token" })
-  expect(refused.json()).toMatchObject({ error: { code: "authentication_error" } })
+  expect(refused.json()).toMatchObject({ error: { code: "authentication_error", reason: "session.token-refused" } })
+  for (const hint of ["copied whole", "OAuth Token Generator", "EEA or Switzerland"])
+    expect(JSON.stringify(refused.json())).toContain(hint)
+  expect(refused.err).not.toContain("wrong0token")
   const status = await runCli(["personal", "session", "status", "--json"], { keyring })
   expect(status.json().item).toMatchObject({ state: "missing" })
+})
+
+it("a token LinkedIn names no member for is refused, and nothing is kept", async () => {
+  const keyring = memoryKeyring()
+  const service = fakeLinkedIn({ noMember: true })
+  const refused = await runCli(["personal", "session", "start", "--json"], { keyring, service, stdin: FAKE_TOKEN })
+  expect(refused.json()).toMatchObject({ error: { code: "authentication_error", reason: "session.no-member" } })
+  const status = await runCli(["personal", "session", "status", "--json"], { keyring })
+  expect(status.json().item).toMatchObject({ state: "missing" })
+})
+
+it("a saved token that expired is session.expired at the next read", async () => {
+  const service = fakeLinkedIn({ failWith: 401 })
+  const expired = await runCli(["personal", "api", "member-authorizations", "--json"], { service })
+  expect(expired.code).toBe(4)
+  expect(expired.json()).toMatchObject({ error: { code: "authentication_error", reason: "session.expired" } })
+})
+
+it("session status --check on a saved token LinkedIn now refuses is session.expired, not a sign-in hint", async () => {
+  const service = fakeLinkedIn({ failWith: 401 })
+  const checked = await runCli(["personal", "session", "status", "--check", "--json"], { service })
+  expect(checked.json()).toMatchObject({ error: { code: "authentication_error", reason: "session.expired" } })
 })

@@ -1,7 +1,7 @@
 {
   "wcat_manifest": 2,
   "name": "lnkd",
-  "description": "a new WireCat CLI, started from cli-template",
+  "description": "your own LinkedIn data (messages, connections, invitations, profile) through LinkedIn's official data portability API, read-only, for agents",
   "docs_url": "https://github.com/WireCatLabs/linkedin-cli#readme",
   "package": "@wirecat/linkedin-cli",
   "bin": "wcat-lnkd",
@@ -32,7 +32,7 @@
         "session",
         "start"
       ],
-      "summary": "sign in to Example Comments with its API token",
+      "summary": "sign in to LinkedIn with its access token",
       "effects": {
         "remote": "read",
         "local": "write"
@@ -73,53 +73,64 @@
     },
     {
       "path": [
-        "comments",
+        "api",
         "list"
       ],
-      "summary": "list the comments in Example Comments, newest first",
+      "summary": "list every LinkedIn API operation this CLI offers, without calling LinkedIn",
       "effects": {
-        "remote": "read",
-        "local": "read"
+        "remote": "none",
+        "local": "none"
       },
-      "permission": "comments.list",
-      "entity": "comment"
+      "permission": "api.list",
+      "entity": "api_operation"
     },
     {
       "path": [
-        "comments",
+        "api",
         "show"
       ],
-      "summary": "show one comment in Example Comments",
+      "summary": "show one operation's parameters and request schema, without calling LinkedIn",
+      "effects": {
+        "remote": "none",
+        "local": "none"
+      },
+      "permission": "api.show"
+    },
+    {
+      "path": [
+        "api",
+        "member-authorizations"
+      ],
+      "summary": "whose token it is: the member's id and when they consented — read (GET…",
       "effects": {
         "remote": "read",
-        "local": "read"
+        "local": "none"
       },
-      "permission": "comments.show",
-      "entity": "comment"
+      "permission": "api.member-authorizations"
     },
     {
       "path": [
-        "comments",
-        "create"
+        "api",
+        "member-snapshot-data"
       ],
-      "summary": "post a comment in Example Comments",
+      "summary": "one page of the member's full data copy: one domain's rows, such as INBOX or…",
       "effects": {
-        "remote": "write",
-        "local": "write"
+        "remote": "read",
+        "local": "none"
       },
-      "permission": "comments.create"
+      "permission": "api.member-snapshot-data"
     },
     {
       "path": [
-        "comments",
-        "update"
+        "api",
+        "member-change-logs"
       ],
-      "summary": "change the text of your comment in Example Comments",
+      "summary": "the member's changes of the last 28 days, since they consented — read (GET…",
       "effects": {
-        "remote": "write",
-        "local": "write"
+        "remote": "read",
+        "local": "none"
       },
-      "permission": "comments.update"
+      "permission": "api.member-change-logs"
     },
     {
       "path": [
@@ -434,9 +445,10 @@
     }
   ],
   "entities": {
-    "comment": {
+    "api_operation": {
       "fields": [
-        "author"
+        "effect",
+        "tag"
       ]
     },
     "run": {
@@ -472,7 +484,7 @@
   },
   "network": {
     "hosts": [
-      "comments.example.invalid",
+      "api.linkedin.com",
       "registry.npmjs.org",
       "huggingface.co",
       "*.huggingface.co",
@@ -482,7 +494,7 @@
     ]
   },
   "desktop": {
-    "tagline": "A new WireCat CLI, started from cli-template",
+    "tagline": "Your LinkedIn messages and contacts, read-only",
     "profiles": {
       "args": [
         "session",
@@ -525,12 +537,12 @@
       "start"
     ],
     "signIn": {
-      "gives": "Lets your agent read and change your account through lnkd.",
-      "asks": "An API token or key from the service.",
+      "gives": "Lets your agent read your own LinkedIn data through LinkedIn's official data portability API: messages, connections, invitations and profile. It never writes to LinkedIn. Only for members in the EEA and Switzerland.",
+      "asks": "An access token from your own LinkedIn developer app, with the Member Data Portability API (Member).",
       "methods": [
         {
           "id": "token",
-          "label": "API token",
+          "label": "LinkedIn access token",
           "words": [
             "{profile}",
             "session",

@@ -1,8 +1,7 @@
 {
-  "comments list": "read",
-  "comments show": "read",
-  "comments create": "write",
-  "comments update": "write",
+  "api member-authorizations": "read",
+  "api member-snapshot-data": "read",
+  "api member-change-logs": "read",
   "store info": "read",
   "store recover": "read",
   "store recover run": "write",

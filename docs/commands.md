@@ -18,15 +18,15 @@ lists the profiles on this computer.
 | `--json` | machine-readable output: one JSON value on stdout; --json=id,text keeps only those fields. |
 | `--jsonl` | machine-readable output: one JSON object per line, for streaming and jq. |
 | `--quiet` | diagnostics off; a failure is still said. |
-| `--trace` | the connection's own log lines on stderr — never message content. |
+| `--trace` | the connection's own log lines on stderr — never content. |
 | `--debug` | on a failure, its whole record — cause and stack — in place of the short line. |
 | `--timeout <duration>` | give up on the whole command after this — 30s, 2m, 500ms. |
 | `--offline` | answer from what was recorded and never connect; fails if nothing was. |
 | `--no-input` | never prompt or open interactive login; piped input remains available. |
 | `--max-input-bytes <bytes>` | maximum buffered input bytes (default: 16777216). |
 | `--max-output-bytes <bytes>` | maximum machine output bytes (default: 4194304; 0 disables). |
-| `--brief` | found messages as reference, title, time, sender and excerpt only. |
-| `--full` | found messages with their whole text and every provider field. |
+| `--brief` | found items as reference, title, time, author and excerpt only. |
+| `--full` | found items with their whole text and every provider field. |
 | `--compact` | one line per item for an agent: reference first, text last, paging and next steps as # lines. |
 | `--dry-run` | preview parsed arguments and permissions before running the action. |
 | `--yes` | go ahead without the question an ask level puts before a write. |
@@ -49,15 +49,15 @@ lnkd commands info [path]
 |---|---|---|
 | `path` | optional | one command path; without one, export schemas, error reasons and explicit overrides. |
 
-**Example:** `lnkd commands info messages list`
+**Example:** `lnkd commands info commands`
 
 ## `lnkd session`
 
-keep this profile's Example Comments API token in the OS keyring
+keep this profile's LinkedIn access token in the OS keyring
 
 ### `lnkd session start`
 
-sign this profile in: the Example Comments API token is asked hidden or read from stdin, never taken as an argument, checked with Example Comments, and only then kept in the keyring, or in a private file
+sign this profile in: the LinkedIn access token is asked hidden or read from stdin, never taken as an argument, checked with LinkedIn, and only then kept in the keyring, or in a private file. Only for LinkedIn members in the EEA and Switzerland: an access token from your own LinkedIn app with the Member Data Portability API (Member), scope r_dma_portability_self_serve.
 
 **Changes something on this computer only.**
 
@@ -73,7 +73,7 @@ lnkd session start [options]
 
 ### `lnkd session status`
 
-show where this profile's token comes from: LNKD_TOKEN, the keyring or a file, never the token; --check asks Example Comments whose token it is
+show where this profile's token comes from: LNKD_TOKEN, the keyring or a file, never the token; --check asks LinkedIn whose token it is
 
 ```sh
 lnkd session status [options]
@@ -81,13 +81,13 @@ lnkd session status [options]
 
 | Option | What it does |
 |---|---|
-| `--check` | ask Example Comments whether the token still works, and whose it is. |
+| `--check` | ask LinkedIn whether the token still works, and whose it is. |
 
 **Example:** `lnkd personal session status`, `lnkd personal session status --check --json`
 
 ### `lnkd session end`
 
-forget this profile's token on this computer; the token itself stays valid in Example Comments
+forget this profile's token on this computer; the token itself stays valid in LinkedIn. It leaves your LinkedIn app and its token as they are; revoke the token on LinkedIn to end it there.
 
 **Changes something on this computer only.**
 
@@ -107,83 +107,84 @@ lnkd session list
 
 **Example:** `lnkd session list`, `lnkd session list --json`
 
-## `lnkd comments`
+## `lnkd api`
 
-read and write comments in Example Comments, the sample service
+the raw LinkedIn API, one command per operation of LinkedIn's Member Data Portability pages; LinkedIn publishes no API description
 
-### `lnkd comments list`
+### `lnkd api list`
 
-list the comments in Example Comments, newest first
+list every LinkedIn API operation this CLI offers, without calling LinkedIn
 
 ```sh
-lnkd comments list [query] [options]
+lnkd api list [query]
 ```
 
 | Argument | | What it is |
 |---|---|---|
 | `query` | optional | field:value terms that narrow the list — the fields are below. |
 
-| Option | What it does |
-|---|---|
-| `--limit <n>` | how many to show. |
-| `--page <n>` | which page, starting at 1. |
-| `--all` | every row, no paging. |
+**Example:** `lnkd personal api list`, `lnkd personal api list effect:destructive --json=command,path`
 
-**Returns:** comment — id, text, author, created_at; every field: lnkd commands info comments list
+### `lnkd api show`
 
-**Example:** `lnkd personal comments list`, `lnkd personal comments list author:u2 --json=id,text`
-
-### `lnkd comments show`
-
-show one comment in Example Comments
+show one operation's parameters and request schema, without calling LinkedIn
 
 ```sh
-lnkd comments show <id>
+lnkd api show <operation>
 ```
 
 | Argument | | What it is |
 |---|---|---|
-| `id` | required | the comment's id, as list prints it. |
+| `operation` | required | the operation as api list prints it (quoted), its old name, or its operation id. |
 
-**Returns:** comment — id, text, author, created_at; every field: lnkd commands info comments show
+**Example:** `lnkd personal api show "member-authorizations" --json`
 
-**Example:** `lnkd personal comments show c1`, `lnkd personal comments show c1 --json`
+### `lnkd api member-authorizations`
 
-### `lnkd comments create`
-
-post a comment in Example Comments
-
-**Changes something in the service.**
+whose token it is: the member's id and when they consented — read (GET /memberAuthorizations)
 
 ```sh
-lnkd comments create [options]
+lnkd api member-authorizations [options]
 ```
 
 | Option | What it does |
 |---|---|
-| `--text <text>` | the comment's text. |
+| `--q <value>` | the finder, always memberAndApplication. Default: `memberAndApplication`. |
 
-**Example:** `lnkd personal comments create --text "Looks good to me"`, `lnkd personal comments create --text "Looks good to me" --dry-run`
+**Example:** `lnkd personal api member-authorizations`
 
-### `lnkd comments update`
+### `lnkd api member-snapshot-data`
 
-change the text of your comment in Example Comments
-
-**Changes something in the service.**
+one page of the member's full data copy: one domain's rows, such as INBOX or CONNECTIONS — read (GET /memberSnapshotData)
 
 ```sh
-lnkd comments update <id> [options]
+lnkd api member-snapshot-data [options]
 ```
-
-| Argument | | What it is |
-|---|---|---|
-| `id` | required | the comment's id, as list prints it. |
 
 | Option | What it does |
 |---|---|
-| `--text <text>` | the new text. |
+| `--q <value>` | the finder, always criteria. Default: `criteria`. |
+| `--domain <value>` | one snapshot domain, such as CONNECTIONS; left out, every domain's pages in turn, and start counts across them. |
+| `--start <value>` | the page's index, from 0; past the last page LinkedIn answers 404. |
+| `--count <value>` | the page size LinkedIn's own next link carries (10). |
 
-**Example:** `lnkd personal comments update c1 --text "Looks good now"`
+**Example:** `lnkd personal api member-snapshot-data`
+
+### `lnkd api member-change-logs`
+
+the member's changes of the last 28 days, since they consented — read (GET /memberChangeLogs)
+
+```sh
+lnkd api member-change-logs [options]
+```
+
+| Option | What it does |
+|---|---|
+| `--q <value>` | the finder, always memberAndApplication. Default: `memberAndApplication`. |
+| `--count <value>` | events per page, 1 to 50; LinkedIn advises 10. |
+| `--start-time <value>` | the first event's time, in epoch milliseconds, inclusive. |
+
+**Example:** `lnkd personal api member-change-logs`
 
 ## `lnkd doctor`
 
@@ -239,18 +240,14 @@ the instructions an agent is given for this tool
 print SKILL.md — `lnkd skill install` puts it where Claude Code, Codex, Gemini CLI and OpenClaw look for it, and where Hermes does on request; --for prints the copy already there
 
 ```sh
-lnkd skill show [name] [options]
+lnkd skill show [options]
 ```
-
-| Argument | | What it is |
-|---|---|---|
-| `name` | optional | a part of this skill, or a skill shipped for a task: follow-ups, link-conversations. |
 
 | Option | What it does |
 |---|---|
 | `--for <agents>` | print the copy installed for these agents instead of this version's. One of: `claude`, `agents`. |
 
-**Example:** `lnkd skill show`, `lnkd skill show follow-ups`
+**Example:** `lnkd skill show`
 
 ### `lnkd skill install`
 
@@ -294,7 +291,7 @@ lnkd mcp serve [options]
 
 | Option | What it does |
 |---|---|
-| `--permission <key=level>` | make a permission stricter for this server only, like comments.create=deny; it never loosens the profile; repeat for more keys. |
+| `--permission <key=level>` | make a permission stricter for this server only, like api.member-snapshot-data=deny; it never loosens the profile; repeat for more keys. |
 | `--profiles <names\|all>` | serve several profiles from one server instead of one: names, comma-separated, or all for every profile. |
 | `--http` | serve over HTTP on 127.0.0.1 for ChatGPT and Claude in the browser, behind your tunnel; the profile's permissions decide. |
 | `--port <port>` | the local port for --http (default 8765). |
@@ -381,7 +378,7 @@ lnkd mcp config [options]
 
 | Option | What it does |
 |---|---|
-| `--permission <key=level>` | make a permission stricter for this server only, like comments.create=deny; it never loosens the profile; repeat for more keys. |
+| `--permission <key=level>` | make a permission stricter for this server only, like api.member-snapshot-data=deny; it never loosens the profile; repeat for more keys. |
 | `--profiles <names\|all>` | serve several profiles from one server instead of one: names, comma-separated, or all for every profile. |
 
 **Example:** `lnkd personal mcp config`, `lnkd mcp config --profiles all`
@@ -403,7 +400,7 @@ lnkd mcp add <client> [options]
 | Option | What it does |
 |---|---|
 | `--allow-writes` | acknowledge that this profile offers writing tools. |
-| `--permission <key=level>` | make a permission stricter for this server only, like comments.create=deny; it never loosens the profile; repeat for more keys. |
+| `--permission <key=level>` | make a permission stricter for this server only, like api.member-snapshot-data=deny; it never loosens the profile; repeat for more keys. |
 
 **Example:** `lnkd personal mcp add codex --allow-writes`
 
@@ -417,7 +414,7 @@ lnkd mcp check [options]
 
 | Option | What it does |
 |---|---|
-| `--permission <key=level>` | make a permission stricter for this server only, like comments.create=deny; it never loosens the profile; repeat for more keys. |
+| `--permission <key=level>` | make a permission stricter for this server only, like api.member-snapshot-data=deny; it never loosens the profile; repeat for more keys. |
 
 **Example:** `lnkd personal mcp check`
 
@@ -446,12 +443,8 @@ the settings in force, and where each one came from
 the profile, the profiles that exist, and each setting with where it came from
 
 ```sh
-lnkd config show [options]
+lnkd config show
 ```
-
-| Option | What it does |
-|---|---|
-| `--bot` | the settings a bot command on this profile gets, rather than the personal account's. |
 
 **Example:** `lnkd personal config show`
 
@@ -467,14 +460,12 @@ lnkd config set <setting> <value> [options]
 
 | Argument | | What it is |
 |---|---|---|
-| `setting` | required | one of: limit, timeout_ms, color, sender_colors, record, record_input, keep_runs_for_days, keep_successful_runs_for_days, keep_store_runs_for_days, runs_size_limit_mb, permissions, sends_per_hour, requests_per_minute, transcribe_with, speech_model, search_catch_up, history_dialog_days, history_group_days, history_group_members_max, history_muted, picture_search, search_reranker, embedding_provider, embedding_model, embedding_base_url, embedding_dims, models, read_other_bots, update_check, skill_hint, search_stemmers.cyrillic, search_stemmers.latin, owner_languages, phone_countries, task_categories.<name>, task_agent_close, task_agent_close_min, task_first_pass_per_chat, account_groups.<name>, crm.<provider>:<account>.links, crm.<provider>:<account>.company-types, crm.<provider>:<account>.scope, crm.<provider>:<account>.unassigned, crm.<provider>:<account>.self, crm.<provider>:<account>.stage-tasks, crm.<provider>:<account>.activities, crm.<provider>:<account>.files.max_files, crm.<provider>:<account>.files.max_file_mb, crm.<provider>:<account>.files.max_run_mb, crm.<provider>:<account>.files.run_minutes, crm.<provider>:<account>.files.days, crm.<provider>:<account>.files.max_total_mb. |
+| `setting` | required | one of: limit, timeout_ms, color, record, record_input, keep_runs_for_days, keep_successful_runs_for_days, keep_store_runs_for_days, runs_size_limit_mb, permissions, requests_per_minute, search_reranker, embedding_provider, embedding_model, embedding_base_url, embedding_dims, models, update_check, skill_hint, search_stemmers.cyrillic, search_stemmers.latin, owner_languages, crm.<provider>:<account>.links, crm.<provider>:<account>.company-types, crm.<provider>:<account>.scope, crm.<provider>:<account>.unassigned, crm.<provider>:<account>.self, crm.<provider>:<account>.stage-tasks, crm.<provider>:<account>.activities, crm.<provider>:<account>.files.max_files, crm.<provider>:<account>.files.max_file_mb, crm.<provider>:<account>.files.max_run_mb, crm.<provider>:<account>.files.run_minutes, crm.<provider>:<account>.files.days, crm.<provider>:<account>.files.max_total_mb. |
 | `value` | required | a number, true or false; for a group tg:work,max:Alice,email:me@x. |
 
 | Option | What it does |
 |---|---|
 | `--defaults` | change what every profile gets, rather than this profile. |
-| `--personal` | only for personal accounts — the personal section of the file. |
-| `--bot` | only for bots — the bot section of the file. |
 
 **Example:** `lnkd personal config set limit 20`
 
@@ -490,13 +481,11 @@ lnkd config unset <setting> [options]
 
 | Argument | | What it is |
 |---|---|---|
-| `setting` | required | one of: limit, timeout_ms, color, sender_colors, record, record_input, keep_runs_for_days, keep_successful_runs_for_days, keep_store_runs_for_days, runs_size_limit_mb, permissions, sends_per_hour, requests_per_minute, transcribe_with, speech_model, search_catch_up, history_dialog_days, history_group_days, history_group_members_max, history_muted, picture_search, search_reranker, embedding_provider, embedding_model, embedding_base_url, embedding_dims, models, read_other_bots, update_check, skill_hint, search_stemmers.cyrillic, search_stemmers.latin, owner_languages, phone_countries, task_categories.<name>, task_agent_close, task_agent_close_min, task_first_pass_per_chat, account_groups.<name>, crm.<provider>:<account>.links, crm.<provider>:<account>.company-types, crm.<provider>:<account>.scope, crm.<provider>:<account>.unassigned, crm.<provider>:<account>.self, crm.<provider>:<account>.stage-tasks, crm.<provider>:<account>.activities, crm.<provider>:<account>.files.max_files, crm.<provider>:<account>.files.max_file_mb, crm.<provider>:<account>.files.max_run_mb, crm.<provider>:<account>.files.run_minutes, crm.<provider>:<account>.files.days, crm.<provider>:<account>.files.max_total_mb. |
+| `setting` | required | one of: limit, timeout_ms, color, record, record_input, keep_runs_for_days, keep_successful_runs_for_days, keep_store_runs_for_days, runs_size_limit_mb, permissions, requests_per_minute, search_reranker, embedding_provider, embedding_model, embedding_base_url, embedding_dims, models, update_check, skill_hint, search_stemmers.cyrillic, search_stemmers.latin, owner_languages, crm.<provider>:<account>.links, crm.<provider>:<account>.company-types, crm.<provider>:<account>.scope, crm.<provider>:<account>.unassigned, crm.<provider>:<account>.self, crm.<provider>:<account>.stage-tasks, crm.<provider>:<account>.activities, crm.<provider>:<account>.files.max_files, crm.<provider>:<account>.files.max_file_mb, crm.<provider>:<account>.files.max_run_mb, crm.<provider>:<account>.files.run_minutes, crm.<provider>:<account>.files.days, crm.<provider>:<account>.files.max_total_mb. |
 
 | Option | What it does |
 |---|---|
 | `--defaults` | change what every profile gets, rather than this profile. |
-| `--personal` | only for personal accounts — the personal section of the file. |
-| `--bot` | only for bots — the bot section of the file. |
 
 **Example:** `lnkd personal config unset limit`
 

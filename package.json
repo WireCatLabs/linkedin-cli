@@ -1,7 +1,7 @@
 {
   "name": "@wirecat/linkedin-cli",
   "version": "0.0.0",
-  "description": "A new WireCat CLI, started from cli-template",
+  "description": "Your own LinkedIn messages, connections and profile for AI agents, through LinkedIn's official data portability API: read-only, EEA and Switzerland, MCP server included",
   "license": "Apache-2.0",
   "author": "Viacheslav Ptsarev",
   "repository": {
@@ -15,6 +15,7 @@
   "packageManager": "pnpm@11.28.8",
   "bin": {
     "lnkd": "dist/bin/lnkd.js",
+    "wcat-linkedin": "dist/bin/lnkd.js",
     "wcat-lnkd": "dist/bin/lnkd.js"
   },
   "files": [

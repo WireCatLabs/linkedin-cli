@@ -10,7 +10,10 @@ describe("WCAT", () => {
     const manifest = buildManifest({
       identity: WCAT,
       commands: describeProgram(createProgram()),
-      pkg: { name: "@wirecat/linkedin-cli", bin: { "wcat-lnkd": "dist/bin/lnkd.js" } },
+      pkg: {
+        name: "@wirecat/linkedin-cli",
+        bin: { lnkd: "dist/bin/lnkd.js", "wcat-linkedin": "dist/bin/lnkd.js", "wcat-lnkd": "dist/bin/lnkd.js" },
+      },
       skills: true,
     })
 

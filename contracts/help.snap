@@ -1,4 +1,5 @@
-lnkd — a new WireCat CLI, started from cli-template
+lnkd — your own LinkedIn data (messages, connections, invitations, profile) through LinkedIn's
+official data portability API, read-only, for agents
 
 Usage: lnkd <profile> <command> [options]
 Account commands start with your profile, a name you choose; none is ever assumed.
@@ -21,6 +22,7 @@ Works with:
   ydisk                   Yandex Disk folders as local text, searchable with your other WireCat data
   wordpress               WordPress posts and pages, searchable with your other WireCat data
   linear                  Linear issues and projects, searchable with your other WireCat data
+  hubspot                 HubSpot CRM: deals, contacts, companies and pipelines, searchable with your other WireCat data
 
 Next:         lnkd session list  your profiles and their logged-in accounts
               lnkd commands      every command, by section

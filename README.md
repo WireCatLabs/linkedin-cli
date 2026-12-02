@@ -1,6 +1,8 @@
-# lnkd: lnkd CLI for AI agents
+# lnkd: your own LinkedIn data for AI agents
 
-A new WireCat CLI, started from cli-template. One tool for you and for Claude Code, Codex or any agent that speaks MCP.
+`lnkd` reads your own LinkedIn data (messages, connections, invitations and profile) through LinkedIn's official
+Member Data Portability API, the one LinkedIn opened for the EU's Digital Markets Act. You and your agent (Claude
+Code, Codex or any agent that speaks MCP) read it with the same commands.
 
 <p align="center">
   <a href="https://github.com/WireCatLabs/linkedin-cli/blob/main/docs/index.md">Docs</a> ·
@@ -8,20 +10,22 @@ A new WireCat CLI, started from cli-template. One tool for you and for Claude Co
   <a href="https://github.com/WireCatLabs/linkedin-cli/blob/main/docs/usage.md">Usage</a>
 </p>
 
-- **Commands made for the job.** `lnkd commands` lists them, each with its own help and `--json`.
-- **Your agent gets the same commands as tools.** An MCP server and an agent skill come with it, no second codebase.
-- **You decide what it may change.** Each profile allows, asks or denies each command, and a delete needs a key of
-  its own.
+- **Only for members in the EEA and Switzerland.** LinkedIn gives this API only to members located in the European
+  Economic Area or Switzerland. Elsewhere, download your archive from LinkedIn's settings instead.
+- **Your own app and your own token.** Each user creates a LinkedIn developer app (about five minutes, no review) and
+  pastes its token. WireCat has no LinkedIn app of its own, and no token is ever shared.
+- **Read-only.** It never writes to LinkedIn: no messages, no invitations, no profile changes.
+- **Official API only.** No browser session, no scraping, no LinkedIn web-app internals.
 
-## What you get
+This version signs in and reads LinkedIn's API with `api`. Copying your data into the local store with `sync`, and
+searching it offline, come in the next versions.
 
-Ask your agent about lnkd. It finds the right command with `lnkd commands --json`, runs it, and answers
-from the result. A command it may not run stops with a clear refusal before anything reaches lnkd.
+## What it never does
 
-## Why lnkd
-
-- The token stays in the system keyring, and every command names the profile it uses.
-- `--dry-run` shows what a write would send, and sends nothing.
+- It never sends, accepts or deletes anything on LinkedIn.
+- It never opens LinkedIn in a browser, reads its cookies or calls the API LinkedIn's own web app uses.
+- It never takes the token as an argument, prints it or writes it into a log or a run record.
+- It never looks up other people's profiles: it reads only the data LinkedIn holds for the token's own member.
 
 ## Quick start
 
@@ -32,9 +36,25 @@ node dist/bin/lnkd.js doctor
 ```
 
 Once it is on npm: `npm install -g @wirecat/linkedin-cli`, then `lnkd doctor`. Every command that uses an account
-starts with a profile, a name you choose: `lnkd personal config show`.
+starts with a profile, a name you choose: `lnkd me config show`.
 
-Sign in once with `lnkd personal session start`. It asks for the token and keeps it in the keyring.
+Sign in once with `lnkd me session start`. It shows the setup steps, asks for the token, checks it with LinkedIn
+and keeps it in the keyring:
+
+1. On the [LinkedIn Developer Portal](https://www.linkedin.com/developers/apps/new), create an app with the page
+   **Member Data Portability (Member) Default Company**.
+2. In its **Products** tab, request **Member Data Portability API (Member)**.
+3. In the [OAuth Token Generator](https://www.linkedin.com/developers/tools/oauth/token-generator), pick the app and
+   the scope **r_dma_portability_self_serve**, and copy the token.
+
+LinkedIn gives no refresh token. When the token expires, `lnkd` says so and names these steps again.
+
+In CI, set `LNKD_TOKEN` instead. It wins over the keyring, serves every profile, and `session end` does not clear it.
+
+```sh
+lnkd me api member-authorizations
+lnkd me api member-snapshot-data --domain PROFILE
+```
 
 ## Use it with your agent
 
@@ -66,6 +86,7 @@ Run `lnkd doctor` and see [docs/troubleshooting.md](docs/troubleshooting.md). Re
 
 ## Development
 
-Started from [cli-template](https://github.com/WireCatLabs/cli-template). Its design is in
+Started from [cli-template](https://github.com/WireCatLabs/cli-template). Tests run against a strict fake of
+LinkedIn's three reads, never LinkedIn itself. Its design is in
 [docs/dev/DESIGN.md](docs/dev/DESIGN.md), and the working rules are in [AGENTS.md](AGENTS.md). Published as
 [@wirecat/linkedin-cli](https://www.npmjs.com/package/@wirecat/linkedin-cli).

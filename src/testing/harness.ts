@@ -1,9 +1,9 @@
 import { Readable } from "node:stream"
-import { type KeyringStore, memoryKeyring } from "@wirecat/cli-base"
+import { type KeyringStore, memoryKeyring, type SleepLike } from "@wirecat/cli-base"
 import type { RunOptions } from "@wirecat/cli-core"
 import type { ServiceEnvironment } from "../context.js"
 import { run } from "../program.js"
-import { FAKE_TOKEN, fakeComments } from "./fake-comments.js"
+import { FAKE_TOKEN, fakeLinkedIn } from "./fake-linkedin.js"
 
 /** A keyring where profile `personal` is already signed in to the fake service; never the real one (WC-TEST-2). */
 export const signedIn = (): KeyringStore => memoryKeyring({ "linkedin-cli:token:personal": FAKE_TOKEN })
@@ -20,11 +20,12 @@ export interface Ran {
 export const runCli = async (
   argv: string[],
   {
-    service = fakeComments(),
+    service = fakeLinkedIn(),
     keyring = signedIn(),
     stdin,
     env,
     answer,
+    sleep = async () => {},
   }: {
     service?: { fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response> }
     keyring?: KeyringStore
@@ -32,6 +33,7 @@ export const runCli = async (
     env?: NodeJS.ProcessEnv
     /** The owner's answer to a question; cli-core never asks under --json, so a test of `ask` leaves it out. */
     answer?: (question: string) => string | null
+    sleep?: SleepLike
   } = {},
 ): Promise<Ran> => {
   const out: string[] = []
@@ -41,6 +43,7 @@ export const runCli = async (
     tty: false,
     keyring,
     fetch: service.fetch,
+    sleep,
     ...(env ? { env: { ...process.env, ...env } } : {}),
     ...(answer ? { answer } : {}),
     ...(stdin === undefined ? {} : { stdin: Object.assign(Readable.from([stdin]), { isTTY: false }) }),
