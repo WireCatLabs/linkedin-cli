@@ -7,6 +7,7 @@ import {
   commandsCommand,
   configCommand,
   createProgram as createSharedProgram,
+  type FirstScreen,
   outputFor,
   ProfileTokenStore,
   type ProgramDefinition,
@@ -50,8 +51,19 @@ const mcpCommand = () =>
     signedIn: (profile, env, keyring) => new ProfileTokenStore({ app: IDENTITY, env, keyring }).signedIn(profile),
   })
 
+const FIRST_SCREEN: FirstScreen = {
+  can: [
+    { command: "api member-snapshot-data", does: "one page of one domain: --domain INBOX, CONNECTIONS, …" },
+    { command: "api member-change-logs", does: "what changed in the last 28 days" },
+    { command: "api member-authorizations", does: "whose token it is, and when they consented" },
+    { command: "api list", does: "every operation, without calling LinkedIn" },
+  ],
+  start: "lnkd personal session start",
+}
+
 export const definition = (): ProgramDefinition => ({
   app: IDENTITY,
+  firstScreen: FIRST_SCREEN,
   // The daily "a newer version exists" line after a command that succeeded; <PREFIX>_NO_UPDATE_CHECK turns it off.
   update,
   // The whole object: cli-core refuses a command by its key only when it gets the permission table too.
