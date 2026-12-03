@@ -24,6 +24,9 @@ import { PROVIDER } from "./provider.js"
 export const LAST_ROUND = "snapshot"
 const STAGED = (start: number) => `snapshot-page:${start}`
 const STAGED_COUNT = "snapshot-pages"
+// LinkedIn's end is its "No data found" answer, and `paging.total` may count fewer pages than there are (see readPage);
+// the owner's snapshot had 46. A bound keeps a snapshot that never ends from reading forever.
+const MAX_PAGES = 400
 
 const EMPTY =
   "LinkedIn answered no snapshot page at all, which is not a member's whole copy; nothing was changed. Try again later"
@@ -31,6 +34,12 @@ const NO_ROWS = "LinkedIn's snapshot has pages but no rows, which is not a membe
 const INCOMPLETE =
   "LinkedIn's snapshot ended before the number of pages it announced, so the copy is not whole; nothing was changed " +
   "and the next run starts the round over"
+const ENDLESS =
+  `LinkedIn's snapshot went on past ${MAX_PAGES} pages without its end, so the copy is not whole; nothing was ` +
+  "changed and the next run starts the round over"
+const BLANK_PAGE =
+  "LinkedIn answered a snapshot page with no domain in it instead of its end, so the copy is not whole; nothing was " +
+  "changed and the next run starts the round over"
 
 /** Where a round stands: the next page to read, the round's length, and when its first page was read. */
 const CURSOR = v.strictObject({
@@ -39,6 +48,9 @@ const CURSOR = v.strictObject({
   round: v.string(),
 })
 type Cursor = v.InferOutput<typeof CURSOR>
+
+/** The round's length as far as it is known: LinkedIn's `total`, or the pages read when it gave more. */
+export const lengthOf = ({ start, total }: Cursor) => Math.max(start, total)
 
 const SYNCED = v.object({
   at: v.string(),
@@ -120,7 +132,7 @@ export const syncSnapshot = async ({
     parsed(v.pipe(v.number(), v.integer(), v.minValue(0)), (await store.sync.syncState(key, STAGED_COUNT))?.value) ?? 0
   const drop = async (cursor: Cursor | undefined) => {
     clearCheckpoint(checkpoint)
-    const count = Math.max(cursor?.total ?? 0, await stagedCount())
+    const count = Math.max(cursor?.start ?? 0, cursor?.total ?? 0, await stagedCount())
     for (let start = 0; start < count; start++) await store.sync.clearSyncState(key, STAGED(start))
     await store.sync.clearSyncState(key, STAGED_COUNT)
   }
@@ -148,13 +160,18 @@ export const syncSnapshot = async ({
   const partial = (stopped: BudgetStop): SyncReport => ({
     state: "partial",
     stopped,
-    progress: { done: cursor?.start ?? 0, total: cursor?.total ?? null, requests },
+    progress: { done: cursor?.start ?? 0, total: cursor ? lengthOf(cursor) : null, requests },
     round: cursor?.round ?? null,
     complete: false,
   })
+  const incomplete = async (message: string) => {
+    await drop(cursor)
+    return new CliError("provider_error", message, { reason: "snapshot.incomplete", retryable: true })
+  }
 
-  while (cursor === undefined || cursor.start < cursor.total) {
+  for (;;) {
     const start = cursor?.start ?? 0
+    if (start >= MAX_PAGES) throw await incomplete(ENDLESS)
     const stopped = stop()
     if (stopped) return partial(stopped)
     requests++
@@ -168,15 +185,17 @@ export const syncSnapshot = async ({
     }
     if (page === undefined) {
       if (start === 0) throw new CliError("provider_error", EMPTY, { reason: "snapshot.empty", retryable: true })
-      await drop(cursor)
-      throw new CliError("provider_error", INCOMPLETE, { reason: "snapshot.incomplete", retryable: true })
+      // Fewer pages than announced is never taken as the end: LinkedIn's docs allow only more.
+      if (cursor === undefined || start < cursor.total) throw await incomplete(INCOMPLETE)
+      break
     }
+    if (page.domains.length === 0) throw await incomplete(BLANK_PAGE)
     if (cursor !== undefined && page.total !== cursor.total) {
-      // LinkedIn made a new snapshot since the round began: its pages are not the ones the round holds.
+      // A heuristic, not LinkedIn's word: `total` stayed 46 on every page of the owner's capture, so a change is taken
+      // as a new snapshot whose pages are not the ones the round holds.
       await drop(cursor)
       cursor = undefined
-      if (restarted)
-        throw new CliError("provider_error", INCOMPLETE, { reason: "snapshot.incomplete", retryable: true })
+      if (restarted) throw await incomplete(INCOMPLETE)
       restarted = true
       continue
     }
@@ -184,16 +203,13 @@ export const syncSnapshot = async ({
     if (start + 1 > (await stagedCount())) await store.sync.setSyncState(key, STAGED_COUNT, String(start + 1))
     await store.sync.setSyncState(key, STAGED(start), JSON.stringify(page.domains))
     cursor = { start: start + 1, total: page.total, round }
-    saveCheckpoint(checkpoint, { cursor, done: cursor.start, total: cursor.total }, now())
+    saveCheckpoint(checkpoint, { cursor, done: cursor.start, total: lengthOf(cursor) }, now())
   }
 
   const pages: LinkedinSnapshotPage[] = []
-  for (let start = 0; start < cursor.total; start++) {
+  for (let start = 0; start < cursor.start; start++) {
     const domains = parsed(v.array(v.custom<LinkedinSnapshotPage>(isPage)), await staged(start))
-    if (domains === undefined) {
-      await drop(cursor)
-      throw new CliError("provider_error", INCOMPLETE, { reason: "snapshot.incomplete", retryable: true })
-    }
+    if (domains === undefined) throw await incomplete(INCOMPLETE)
     for (const domain of domains) pages.push(domain)
   }
   const domains: Record<string, number> = {}
@@ -208,10 +224,10 @@ export const syncSnapshot = async ({
     account,
     batchId: `${IDENTITY.command}-snapshot-${cursor.round}`,
   })
-  const synced: Synced = { at: now().toISOString(), round: cursor.round, pages: cursor.total, domains }
+  const synced: Synced = { at: now().toISOString(), round: cursor.round, pages: cursor.start, domains }
   const complete = receipt.refused === 0
   if (complete) await store.sync.setSyncState(key, LAST_ROUND, JSON.stringify(synced))
-  const total = cursor.total
+  const total = cursor.start
   await drop(cursor)
   return {
     state: "complete",

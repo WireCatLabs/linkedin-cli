@@ -26,16 +26,24 @@ export const tokenExpired = (status = 401) =>
 
 /**
  * LinkedIn's refusals that mean more than their status. 401: the token expired (no refresh token exists) or was
- * revoked. 404 on a snapshot page: the pages ended, LinkedIn's "No data found for this memberId". 426: the version
+ * revoked. 404 "No data found for this memberId" on a snapshot page: the pages ended. 426: the version
  * header is one LinkedIn no longer serves, which only a new lnkd fixes.
  */
+const endOfPages = (answer: unknown) =>
+  typeof answer === "object" &&
+  answer !== null &&
+  "message" in answer &&
+  typeof answer.message === "string" &&
+  answer.message.startsWith("No data found")
+
 export const linkedinFailure = (
   status: number,
-  _answer: unknown,
+  answer: unknown,
   operation: ManifestOperation,
 ): CliError | undefined => {
   if (status === 401) return tokenExpired(status)
-  if (status === 404 && operation.id === SNAPSHOT)
+  // Only LinkedIn's own words end the pages; any other 404 fails the run, which the next one repeats.
+  if (status === 404 && operation.id === SNAPSHOT && endOfPages(answer))
     return new CliError("not_found", NO_DATA, {
       status,
       reason: "snapshot.no-data",

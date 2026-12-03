@@ -50,6 +50,10 @@ export interface FakeOptions {
   total?: number
   /** Past the last page, 200 with no elements instead of LinkedIn's 404. */
   emptyPastEnd?: boolean
+  /** Past the last page, the last page again for ever instead of LinkedIn's 404. */
+  endless?: boolean
+  /** At this page index, a 404 without LinkedIn's "No data found" message, as a fault on LinkedIn's side would give. */
+  strayNotFoundAt?: number
   /** From this page index on, the snapshot answers 401, as when the token expires partway. */
   expiresAt?: number
 }
@@ -220,7 +224,8 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
           : snapshot
               .flatMap((page) => (isOne(page) ? [page] : page))
               .flatMap((one) => (one.domain === query.domain ? [[one]] : []))
-      const page = pages[start]
+      if (start === options.strayNotFoundAt) return { status: 404, body: { message: "Not Found", status: 404 } }
+      const page = pages[start] ?? (options.endless ? pages.at(-1) : undefined)
       const total = options.total ?? pages.length
       if (!page && !(options.emptyPastEnd && start >= pages.length)) return NO_DATA
       return {

@@ -26,7 +26,7 @@ import { linkedinCall, REQUESTS } from "../linkedin/call.js"
 import { syncFailure } from "../linkedin/http.js"
 import { memberOf } from "../linkedin/member.js"
 import { PROVIDER } from "../provider.js"
-import { checkpointFor, lastRoundOf, roundOf, syncSnapshot } from "../sync.js"
+import { checkpointFor, lastRoundOf, lengthOf, roundOf, syncSnapshot } from "../sync.js"
 
 const COVERAGE =
   "LinkedIn's whole copy of your data as of the last sync: messages, connections, invitations and profile; " +
@@ -264,7 +264,7 @@ export const statusCommand = (): Command =>
         job: "sync",
         profile,
         ...(round
-          ? { done: round.cursor.start, total: round.cursor.total, complete: false, updatedAt: round.updatedAt }
+          ? { done: round.cursor.start, total: lengthOf(round.cursor), complete: false, updatedAt: round.updatedAt }
           : last
             ? { done: last.pages, total: last.pages, complete: true, updatedAt: last.at }
             : { done: 0, complete: false }),
