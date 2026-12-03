@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "dev.wirecat/linkedin-cli",
   "title": "WireCat lnkd",
-  "description": "lnkd for agents over MCP. Set up a profile with the lnkd CLI first.",
-  "websiteUrl": "https://wirecat.dev/en/docs/lnkd",
+  "description": "Your LinkedIn messages and connections for agents, read-only on LinkedIn. Sign in with lnkd first.",
+  "websiteUrl": "https://github.com/WireCatLabs/linkedin-cli",
   "repository": {
     "url": "https://github.com/WireCatLabs/linkedin-cli",
     "source": "github"

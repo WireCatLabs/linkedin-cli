@@ -8,7 +8,7 @@ The keyring, the permissions and the MCP rules that every WireCat tool shares ar
 `api.linkedin.com`, and only reads. `session start` keeps your LinkedIn access token in the OS keyring, or in a
 private file where no keyring works; the token goes only into the request's Authorization header, never into an
 address, an answer or a run record. The token comes from your own LinkedIn app: revoke it on LinkedIn to end it
-there, and `lnkd me session end` deletes the copy that `session start` kept on this computer.
+there, and `lnkd personal session end` deletes the copy that `session start` kept on this computer.
 
 ## What `session end` deletes, and how to delete your LinkedIn data
 

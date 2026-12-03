@@ -2,6 +2,19 @@
   "name": "@wirecat/linkedin-cli",
   "version": "0.0.0",
   "description": "Your own LinkedIn messages, connections and profile for AI agents, through LinkedIn's official data portability API: read-only, EEA and Switzerland, MCP server included",
+  "keywords": [
+    "linkedin",
+    "linkedin-api",
+    "data-portability",
+    "cli",
+    "mcp",
+    "mcp-server",
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "local-first",
+    "wirecat"
+  ],
   "license": "Apache-2.0",
   "author": "Viacheslav Ptsarev",
   "repository": {
@@ -44,6 +57,7 @@
     "package:check": "pnpm smoke",
     "docs:check": "cli-dev docs-check --rules scripts/docs-rules.ts --pages && cli-dev changelog fragments && pnpm docs:spell && rumdl check --config config/wirecat/rumdl.toml README.md SECURITY.md CHANGELOG.md CLAUDE.md AGENTS.md docs/*.md docs/dev/*.md && pnpm docs:lint",
     "docs:lint": "markdownlint-cli2",
+    "docs:images": "node --experimental-strip-types docs/images/src/render.ts",
     "contracts:check": "cli-contract contracts/plan.json && cli-dev manifest --program dist/program.js --identity dist/wcat.js --check",
     "security:no-leak": "cli-testing security no-leak . contracts/no-leak.json",
     "version:check": "cli-dev version && cli-dev changelog level",
