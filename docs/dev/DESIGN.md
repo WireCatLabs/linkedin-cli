@@ -56,10 +56,12 @@ Languages: en, ru, es.
 
 - **The API in three reads** (`src/linkedin/manifest.ts`): `memberAuthorizations` (whose token it is),
   `memberSnapshotData` and `memberChangeLogs` (the last 28 days of changes). `memberSnapshotData` is the full copy,
-  one domain's rows per page, with `start` a page index. Past the last page LinkedIn answers 404. Its page gives
-  only the message "No data found for this memberId"; the rest of that body is assumed until the live capture.
+  one domain's rows per page, with `start` a page index. Past the last page LinkedIn answers 404
+  `{"code":"","message":"No data found for this memberId.","status":404}` (owner's live capture, 2026-12-03).
   `--domain` is an enum of LinkedIn's documented domains, corrected by a third party's live findings, so a typo is
-  refused before it spends the daily quota. Every request carries
+  refused before it spends the daily quota. It also takes `login`: the live snapshot named the login table `login`,
+  in lower case, while the documented `LOGIN` answers 400, so the enum follows what LinkedIn serves. Every request
+  carries
   `Linkedin-Version: 202312`, the only version the snapshot endpoint takes, and `X-Restli-Protocol-Version: 2.0.0`.
 - **No API description exists**, so the manifest that cli-core's `serviceApiCommand` reads is written by hand in the
   generator's shape. `api list`, `api show` and one command per read come from cli-core; `POST memberAuthorizations`
@@ -84,19 +86,66 @@ Languages: en, ru, es.
   `memberSnapshotData` the
   [docs describe](https://learn.microsoft.com/en-us/linkedin/dma/member-data-portability/shared/member-snapshot-api)
   a 426 `NONEXISTENT_VERSION` for any version but 202312; what `memberAuthorizations` and `memberChangeLogs` answer
-  without it is unknown until the live capture. `src/commands/session.ts` sends the same read through
+  without it is unknown: the live capture always sent it. `src/commands/session.ts` sends the same read through
   `serviceApiCall`, which takes both. cli-core gap G8 adds headers to `manifestVerify`; lnkd moves to it only if it
   also gains a failure hook.
 - **No generated files.** No `spec/`, `scripts/generate.ts` or `src/generated/`: the manifest is hand-written, and
   the `api` group gets no schemas.
-- **The fake is hand-written** from LinkedIn's pages and a third party's findings (`src/testing/fake-linkedin.ts`),
-  not `fakeApi` from a spec. Its shapes are corrected after the owner's live capture.
+- **The fake is hand-written** (`src/testing/fake-linkedin.ts`), not `fakeApi` from a spec. Its paging, its one
+  domain per page, its 404 and its "not enabled" 401 follow the owner's live capture; the 400, the expired-token
+  401 and the 429 bodies, which the capture did not see, follow LinkedIn's usual error shape and are marked assumed.
+
+## Sync
+
+- **The member first.** `sync` checks `memberAuthorizations` first: its member must be the one `session start`
+  recorded for the profile (`state/accounts/<profile>.json`), else `sync.other-member`; a profile with none is
+  `session.missing`. It never adopts the member a token names.
+- **A round in steps, imported once.** `sync` is a resumable sync (WC-LIFE-12 to WC-LIFE-16): `cooperative` and
+  `partial`, a request budget from `runBudgetOf` (`--max-pages` lowers it; lnkd's pace of 30 a minute matches the
+  default `requestMs` of 2 s). It reads `memberSnapshotData` without `domain`, `start=0,1,2…`, one page per budget
+  unit, through the paced, retrying fetch the `api` group uses. Page 0's `paging.total` is the round's length (46 of
+  46 in the owner's capture). Each page goes into the store's sync state (`snapshot-page:<n>`) as it arrives, then
+  the checkpoint (`saveCheckpoint`, `state/checkpoints/<profile>/sync.json`) moves past it, so a stop loses nothing
+  and the next run reads on from there; `--rescan` drops the round. When all `total` pages are in, cli-core's
+  `linkedinSnapshotFiles` turns them into the archive's files and `ingestLinkedin` imports them in one batch under
+  the `linkedin` provider, so the archive import and the API share one mapper; the staged pages are then removed.
+- **Why not import page by page.** Tried on 2026-12-03 with the converter of cli-core 3.11.0: it finds the owner
+  from PROFILE and INVITATIONS beside INBOX (pages 15, 26 and 28–30 of the capture), so page by page the owner's
+  own messages became incoming and the owner a person; a table over two pages (ENDORSEMENTS, RECOMMENDATIONS in the
+  capture) kept only its last page's rows; an identical row on a later page took the first row's id instead of
+  `:1`; and every sync updated the people INBOX names, then CONNECTIONS restored them. No message waited on a person
+  of a later page: the converter makes the person from the message itself. The whole-round import of the capture's
+  sizes (about 4,900 records) took 3.5 s the first time and 0.6 s again on this machine.
+- **The round's guards.** A 404 at `start=0` is refused (`snapshot.empty`), never taken as an empty copy
+  (RISK-2350); a 404 before `total` pages is `snapshot.incomplete` and drops the round; the sync never asks past
+  `total`, so a 200 with no elements past the end cannot keep it going; a page whose `total` differs from the
+  round's means a new snapshot, and the round starts over rather than mix two; pages with no rows at all are
+  `snapshot.empty`. A round is complete only when every page was stored and the import refused nothing; only then
+  is it saved as the last sync, the mark cli-core#3631's sweep of records gone from a whole snapshot will need.
+- **A 401 on the first page after `memberAuthorizations` took the token is `snapshot.not-enabled`**, not
+  `session.expired`: LinkedIn refuses a new app's data reads for hours after the consent (see
+  [troubleshooting](../troubleshooting.md)), while `memberAuthorizations` answers at once. A 401 once a page of the
+  round answered is `session.expired`.
+- **Records gone from a newer snapshot stay in the store for now.** cli-core's records import has no "this is the
+  whole list, mark the rest deleted" mode; lnkd does not write one of its own (WC-ARCH-5); it waits for
+  cli-core#3631. In the capture `total` was right for the snapshot and wrong for the change log (0 with 3 events).
+  Before that sweep is turned on, a round must also prove it holds one snapshot: today a round restarts only when
+  `total` changes, so a snapshot LinkedIn rebuilds between two runs with the same page count is imported mixed with
+  the old one. Harmless while nothing is deleted; with the sweep it could delete rows that are in neither half.
+- **A large unmapped table is refused whole** (a cli-core bug, fixed in cli-core#3638, not yet released): the
+  converter clips a document at 1,040,000 bytes,
+  the store takes 1,000,000 characters. The sync answers `complete: false` with the refusal as an issue and does not
+  save the round as the last sync.
+- **`status`** reads only this computer: the round in progress from the checkpoint, in `progressOf`'s shape
+  (WC-LIFE-14), and the last complete round from the store's sync state.
+- **Deleting the copy** is cli-core's `account remove --delete-data`, mounted as notion-cli mounts it. `session end`
+  deletes only the token.
 
 ## Not built yet
 
-`sync` and `status` into the store (slice 2, through cli-core's `linkedin` provider and `envelopeOfLinkedin`), the
-read commands and MCP over the copy, and the agent skill (slice 3).
+The read commands and MCP over the copy, and the agent skill (slice 3). The changelog (`memberChangeLogs`) is not
+used: its message events name people by URN, the snapshot by profile URL.
 
 ## Open questions for the owner
 
-See the plan: NEED-2976 (category and where records live), NEED-2978 (one live capture on the owner's account).
+See the plan: NEED-2976 (category and where records live). The live capture (NEED-2978) was made on 2026-12-03.

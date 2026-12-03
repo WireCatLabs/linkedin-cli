@@ -1,0 +1,407 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { type KeyringStore, memoryKeyring } from "@wirecat/cli-base"
+import { openStore } from "@wirecat/cli-core"
+import { neverAnswers } from "@wirecat/cli-core/testing"
+import { expect, it } from "vitest"
+import { checkpointFor } from "./sync.js"
+import { FAKE_MEMBER, FAKE_TOKEN, fakeLinkedIn, SNAPSHOT, type SnapshotPage } from "./testing/fake-linkedin.js"
+import { runCli } from "./testing/harness.js"
+
+const SNAPSHOT_PATH = "/rest/memberSnapshotData"
+const OWNER = "https://linkedin.com/in/acme-test-owner"
+
+type Profile = { keyring: KeyringStore; env: NodeJS.ProcessEnv }
+
+/** A fresh store and a profile signed in with `session start`, which records its member, as the owner's would. */
+const signedInProfile = async (): Promise<Profile> => {
+  const keyring = memoryKeyring()
+  const home = mkdtempSync(join(tmpdir(), "lnkd-sync-"))
+  const env = { MESSAGING_STORE: join(home, "wirecat.db"), LNKD_STATE_DIR: join(home, "state") }
+  const started = await runCli(["personal", "session", "start", "--json"], { keyring, env, stdin: FAKE_TOKEN })
+  expect(started.code).toBe(0)
+  return { keyring, env }
+}
+
+const withStore = async <T>(env: NodeJS.ProcessEnv, work: (store: Awaited<ReturnType<typeof openStore>>) => T) => {
+  const store = await openStore({ path: env.MESSAGING_STORE as string, env: { ...process.env, ...env } })
+  try {
+    return await work(store)
+  } finally {
+    await store.close()
+  }
+}
+
+const storedRecords = (env: NodeJS.ProcessEnv) =>
+  withStore(
+    env,
+    async (store) => (await store.records.list({ provider: "linkedin", account: FAKE_MEMBER, limit: 500 })).items,
+  )
+
+const checkpointOf = (profile: Profile) => checkpointFor({ ...process.env, ...profile.env }, "personal")
+
+const sync = (profile: Profile, service = fakeLinkedIn(), ...flags: string[]) =>
+  runCli(["personal", "sync", ...flags, "--json"], { ...profile, service })
+
+const status = async (profile: Profile) => {
+  const ran = await runCli(["personal", "status", "--json"], profile)
+  expect(ran.code, ran.err).toBe(0)
+  return ran.json()
+}
+
+const starts = (service: ReturnType<typeof fakeLinkedIn>) =>
+  service.calls.filter(({ path }) => path === SNAPSHOT_PATH).map(({ query }) => Number(query.start))
+
+const item = (ran: { json: () => Record<string, unknown> }) => ran.json().item as Record<string, unknown>
+
+it("sync reads each of paging.total pages once, stops there, and imports the round whole", async () => {
+  const profile = await signedInProfile()
+  const service = fakeLinkedIn()
+  const ran = await sync(profile, service)
+  expect(ran.code, ran.err).toBe(0)
+  expect(starts(service)).toEqual([...SNAPSHOT.keys()])
+  expect(service.calls[0]?.path).toBe("/rest/memberAuthorizations")
+  expect(service.refusals).toEqual([])
+  expect(ran.json().meta).not.toHaveProperty("complete", false)
+  expect(item(ran)).toMatchObject({
+    state: "complete",
+    progress: { done: SNAPSHOT.length, total: SNAPSHOT.length, requests: SNAPSHOT.length },
+    round: null,
+    synced: {
+      pages: SNAPSHOT.length,
+      domains: { login: 1, SKILLS: 1, PROFILE: 1, INVITATIONS: 1, INBOX: 5, ENDORSEMENTS: 2, CONNECTIONS: 2 },
+    },
+    receipt: { refused: 0, deleted: 0, waiting: [], unmatched: [], errors: [], truncated: false },
+  })
+  expect(existsSync(checkpointOf(profile))).toBe(false)
+  expect(await status(profile)).toMatchObject({
+    item: { state: "complete", done: SNAPSHOT.length, total: SNAPSHOT.length, last_sync: { pages: SNAPSHOT.length } },
+  })
+})
+
+it("the round is imported as one archive: the owner's own message is outgoing, a two-page table is one document", async () => {
+  const profile = await signedInProfile()
+  expect((await sync(profile)).code).toBe(0)
+  const records = await storedRecords(profile.env)
+  const messages = records.filter(({ type }) => type === "message")
+  const mine = messages.find(({ fields }) => fields.body === "Thanks, Anna")
+  expect(mine?.fields.direction).toBe("out")
+  expect(records.some(({ type, externalId }) => type === "person" && externalId === OWNER)).toBe(false)
+  const endorsements = records.find(({ externalId }) => externalId === "file:ENDORSEMENTS.csv")
+  expect(endorsements?.fields.text).toContain("Testing")
+  expect(endorsements?.fields.text).toContain("Probing")
+  // LinkedIn's copy holds identical rows; the same row on a later page is a third message, never the first again.
+  const hello = messages
+    .filter(({ fields }) => fields.body === "Hello from the fake")
+    .map(({ externalId }) => externalId)
+  expect(hello).toHaveLength(3)
+  expect(new Set(hello).size).toBe(3)
+})
+
+it("a page of several domains is read whole", async () => {
+  const profile = await signedInProfile()
+  const [login, skills, ...rest] = SNAPSHOT as SnapshotPage[]
+  const ran = await sync(profile, fakeLinkedIn({ pages: [[login as SnapshotPage, skills as SnapshotPage], ...rest] }))
+  expect(ran.code, ran.err).toBe(0)
+  expect(item(ran)).toMatchObject({
+    progress: { total: SNAPSHOT.length - 1 },
+    synced: { domains: { login: 1, SKILLS: 1, CONNECTIONS: 2 } },
+  })
+})
+
+it("a row that is not text is refused as unreadable, and nothing is imported", async () => {
+  const profile = await signedInProfile()
+  const malformed: SnapshotPage = { domain: "SKILLS", rows: [JSON.parse('{"Name":7}')] }
+  const ran = await sync(profile, fakeLinkedIn({ pages: [SNAPSHOT[0] as SnapshotPage, malformed] }))
+  expect(ran.json()).toMatchObject({ error: { code: "invalid_response", reason: "snapshot.unreadable" } })
+  expect(await storedRecords(profile.env)).toEqual([])
+})
+
+it("a run its budget stops answers partial with the same command next, and the rerun goes on from there", async () => {
+  const profile = await signedInProfile()
+  const first = fakeLinkedIn()
+  const stopped = await sync(profile, first, "--max-pages", "4")
+  expect(stopped.code, stopped.err).toBe(0)
+  expect(starts(first)).toEqual([0, 1, 2, 3])
+  expect(stopped.json()).toMatchObject({
+    item: { state: "partial", stopped: "requests", progress: { done: 4, total: SNAPSHOT.length, requests: 4 } },
+    meta: { complete: false },
+    next: [{ kind: "command", command: "sync", args: { max_pages: 4 }, safe_to_auto_execute: true }],
+  })
+  expect(await storedRecords(profile.env)).toEqual([])
+  expect(await status(profile)).toMatchObject({
+    item: { state: "partial", done: 4, total: SNAPSHOT.length, remaining: SNAPSHOT.length - 4, last_sync: null },
+    next: [{ command: "sync" }],
+  })
+  const second = fakeLinkedIn()
+  const resumed = await sync(profile, second)
+  expect(resumed.code, resumed.err).toBe(0)
+  expect(starts(second)).toEqual([...SNAPSHOT.keys()].slice(4))
+  expect(item(resumed)).toMatchObject({ state: "complete", synced: { pages: SNAPSHOT.length } })
+  const whole = await signedInProfile()
+  const once = item(await sync(whole))
+  expect((item(resumed).receipt as Record<string, unknown>).created).toBe(
+    (once.receipt as Record<string, unknown>).created,
+  )
+})
+
+it("a rerun whose snapshot changed length since the round began starts the round over, never mixing the two", async () => {
+  const profile = await signedInProfile()
+  expect((await sync(profile, fakeLinkedIn(), "--max-pages", "3")).code).toBe(0)
+  const changed = fakeLinkedIn({ pages: SNAPSHOT.slice(0, -1) })
+  const ran = await sync(profile, changed)
+  expect(ran.code, ran.err).toBe(0)
+  expect(starts(changed)).toEqual([3, ...SNAPSHOT.slice(0, -1).keys()])
+  expect(item(ran)).toMatchObject({ synced: { pages: SNAPSHOT.length - 1 } })
+})
+
+it("a rerun against a store that lost the round's pages starts the round over", async () => {
+  const profile = await signedInProfile()
+  expect((await sync(profile, fakeLinkedIn(), "--max-pages", "3")).code).toBe(0)
+  const moved = {
+    ...profile,
+    env: { ...profile.env, MESSAGING_STORE: join(mkdtempSync(join(tmpdir(), "lnkd-")), "w.db") },
+  }
+  const service = fakeLinkedIn()
+  expect((await sync(moved, service)).code).toBe(0)
+  expect(starts(service)[0]).toBe(0)
+})
+
+it("a round whose checkpoint was lost still removes every page it staged once a later round finishes", async () => {
+  const profile = await signedInProfile()
+  expect((await sync(profile, fakeLinkedIn(), "--max-pages", "6")).code).toBe(0)
+  rmSync(checkpointOf(profile))
+  expect((await sync(profile, fakeLinkedIn({ pages: SNAPSHOT.slice(0, 3) }))).code).toBe(0)
+  const left = await withStore(profile.env, async (store) => {
+    const key = { provider: "linkedin", account: FAKE_MEMBER }
+    const names = ["snapshot-pages", ...[...SNAPSHOT.keys()].map((start) => `snapshot-page:${start}`)]
+    const found = await Promise.all(names.map(async (name) => ((await store.sync.syncState(key, name)) ? name : "")))
+    return found.filter(Boolean)
+  })
+  expect(left).toEqual([])
+})
+
+it("--rescan drops a round in progress and starts from the first page", async () => {
+  const profile = await signedInProfile()
+  expect((await sync(profile, fakeLinkedIn(), "--max-pages", "3")).code).toBe(0)
+  const service = fakeLinkedIn()
+  const ran = await sync(profile, service, "--rescan", "--max-pages", "2")
+  expect(starts(service)).toEqual([0, 1])
+  expect(item(ran)).toMatchObject({ progress: { done: 2 } })
+})
+
+it("a 404 before paging.total pages is refused as incomplete, imports nothing, and the next sync starts over", async () => {
+  const profile = await signedInProfile()
+  const short = await sync(profile, fakeLinkedIn({ total: SNAPSHOT.length + 2 }))
+  expect(short.json()).toMatchObject({ error: { code: "provider_error", reason: "snapshot.incomplete" } })
+  expect(await storedRecords(profile.env)).toEqual([])
+  expect(await status(profile)).toMatchObject({ item: { done: 0, last_sync: null } })
+  const service = fakeLinkedIn()
+  expect((await sync(profile, service)).code).toBe(0)
+  expect(starts(service)[0]).toBe(0)
+})
+
+it("a sync stops at paging.total even when LinkedIn would answer more pages, empty or not", async () => {
+  const profile = await signedInProfile()
+  const fewer = fakeLinkedIn({ total: 3 })
+  const ran = await sync(profile, fewer)
+  expect(ran.code, ran.err).toBe(0)
+  expect(starts(fewer)).toEqual([0, 1, 2])
+  const empty = fakeLinkedIn({ emptyPastEnd: true })
+  expect((await sync(profile, empty)).code).toBe(0)
+  expect(starts(empty)).toEqual([...SNAPSHOT.keys()])
+})
+
+it("a snapshot of pages with no rows is refused as empty and never marked as a sync", async () => {
+  const profile = await signedInProfile()
+  const ran = await sync(
+    profile,
+    fakeLinkedIn({
+      pages: [
+        { domain: "SKILLS", rows: [] },
+        { domain: "INBOX", rows: [] },
+      ],
+    }),
+  )
+  expect(ran.json()).toMatchObject({ error: { code: "provider_error", reason: "snapshot.empty" } })
+  expect(await status(profile)).toMatchObject({ item: { last_sync: null, done: 0 } })
+})
+
+it("a 401 after pages of the round answered means the token expired, in this run or a later one", async () => {
+  const profile = await signedInProfile()
+  const now = await sync(profile, fakeLinkedIn({ expiresAt: 2 }))
+  expect(now.json()).toMatchObject({ error: { code: "authentication_error", reason: "session.expired" } })
+  const later = await signedInProfile()
+  expect((await sync(later, fakeLinkedIn(), "--max-pages", "2")).code).toBe(0)
+  const resumed = await sync(later, fakeLinkedIn({ expiresAt: 2 }))
+  expect(resumed.json()).toMatchObject({ error: { reason: "session.expired" } })
+})
+
+it("rows the store refuses make the answer incomplete with issues, and the round is not marked as a sync", async () => {
+  const profile = await signedInProfile()
+  // cli-core clips a document at 1,040,000 bytes while the store takes 1,000,000 characters: such a table is refused.
+  const huge: SnapshotPage = { domain: "ALL_LIKES", rows: [{ Link: "x".repeat(1_020_000) }] }
+  const ran = await sync(profile, fakeLinkedIn({ pages: [...SNAPSHOT, huge] }))
+  expect(ran.code, ran.err).toBe(0)
+  expect(ran.json()).toMatchObject({
+    item: { state: "complete", receipt: { refused: 1 } },
+    meta: { complete: false, issues: [expect.objectContaining({ code: "validation_error" })] },
+  })
+  expect(await status(profile)).toMatchObject({ item: { last_sync: null } })
+})
+
+it("sync runs in a recorded run named after it, and ends in timeout when LinkedIn never answers", async () => {
+  const profile = await signedInProfile()
+  const recorded = await runCli(["--record", "personal", "sync", "--json"], { ...profile, service: fakeLinkedIn() })
+  expect(recorded.code, recorded.err).toBe(0)
+  const runId = (recorded.json().meta as { run_id: string }).run_id
+  const shown = await runCli(["runs", "show", runId, "--json"], profile)
+  expect(shown.json().item).toMatchObject({ command: "sync" })
+  const silent = await runCli(["--timeout", "200ms", "personal", "sync", "--json"], {
+    ...profile,
+    service: { fetch: neverAnswers },
+  })
+  expect(silent.json()).toMatchObject({ error: { code: "timeout" } })
+})
+
+it("status before any sync says so and names sync as the next step, without calling LinkedIn", async () => {
+  const profile = await signedInProfile()
+  const service = fakeLinkedIn()
+  const ran = await runCli(["personal", "status", "--json"], { ...profile, service })
+  expect(ran.code, ran.err).toBe(0)
+  expect(ran.json()).toMatchObject({
+    item: { state: "partial", done: 0, total: null, last_sync: null },
+    next: [{ command: "sync" }],
+  })
+  expect(service.calls).toEqual([])
+})
+
+it("status reads a damaged checkpoint or saved round as none, never failing", async () => {
+  const profile = await signedInProfile()
+  expect((await sync(profile)).code).toBe(0)
+  await withStore(profile.env, (store) =>
+    store.sync.setSyncState({ provider: "linkedin", account: FAKE_MEMBER }, "snapshot", "{not json"),
+  )
+  mkdirSync(dirname(checkpointOf(profile)), { recursive: true })
+  writeFileSync(checkpointOf(profile), JSON.stringify({ cursor: { start: "x" }, done: 1 }))
+  expect(await status(profile)).toMatchObject({ item: { last_sync: null, done: 0 } })
+  expect((await sync(profile)).code).toBe(0)
+})
+
+it("account remove --delete-data deletes the round's checkpoint and the profile's copy in the store", async () => {
+  const profile = await signedInProfile()
+  expect((await sync(profile)).code).toBe(0)
+  expect((await sync(profile, fakeLinkedIn(), "--max-pages", "2")).code).toBe(0)
+  expect(existsSync(checkpointOf(profile))).toBe(true)
+  const removed = await runCli(["personal", "account", "remove", "--delete-data", "--yes", "--json"], profile)
+  expect(removed.code, removed.err).toBe(0)
+  expect(existsSync(checkpointOf(profile))).toBe(false)
+  expect(await status(profile)).toMatchObject({ item: { account: null, last_sync: null } })
+  expect(await storedRecords(profile.env)).toEqual([])
+  const key = { provider: "linkedin", account: FAKE_MEMBER }
+  const held = await withStore(profile.env, async (store) => [
+    await store.sync.syncState(key, "snapshot-page:0"),
+    await store.sync.syncState(key, "snapshot"),
+  ])
+  expect(held).toEqual([undefined, undefined])
+})
+
+it("a run its deadline stops answers partial with the same timeout next", async () => {
+  const profile = await signedInProfile()
+  const service = fakeLinkedIn()
+  const ran = await runCli(["--timeout", "10s", "personal", "sync", "--json"], { ...profile, service })
+  expect(ran.code, ran.err).toBe(0)
+  expect(ran.json()).toMatchObject({
+    item: { state: "partial", stopped: "requests", progress: { requests: 2 } },
+    next: [{ command: "sync", args: { timeout: "10s" } }],
+  })
+  expect(starts(service)).toEqual([0, 1])
+})
+
+it("account remove --dry-run changes nothing; --keep-data forgets the round but keeps the copy searchable", async () => {
+  const profile = await signedInProfile()
+  expect((await sync(profile)).code).toBe(0)
+  expect((await sync(profile, fakeLinkedIn(), "--max-pages", "2")).code).toBe(0)
+  const records = await storedRecords(profile.env)
+  const dry = await runCli(["personal", "account", "remove", "--delete-data", "--dry-run", "--json"], profile)
+  expect(dry.code, dry.err).toBe(0)
+  expect(existsSync(checkpointOf(profile))).toBe(true)
+  expect(await storedRecords(profile.env)).toEqual(records)
+  const kept = await runCli(["personal", "account", "remove", "--keep-data", "--yes", "--json"], profile)
+  expect(kept.code, kept.err).toBe(0)
+  expect(existsSync(checkpointOf(profile))).toBe(false)
+  expect(await storedRecords(profile.env)).toEqual(records)
+})
+
+it("a repeat sync of the same snapshot changes nothing in the store", async () => {
+  const profile = await signedInProfile()
+  const first = item(await sync(profile)).receipt as Record<string, number>
+  const before = await storedRecords(profile.env)
+  const second = await sync(profile)
+  expect(second.code, second.err).toBe(0)
+  expect(item(second).receipt).toMatchObject({ created: 0, updated: 0, deleted: 0, unchanged: first.created })
+  expect(before).toHaveLength(first.created as number)
+  expect(await storedRecords(profile.env)).toEqual(before)
+})
+
+it("a 404 on the very first page is refused as no copy at all, and the stored copy stays (RISK-2350)", async () => {
+  const profile = await signedInProfile()
+  const first = item(await sync(profile)).receipt as Record<string, number>
+  const empty = await sync(profile, fakeLinkedIn({ pages: [] }))
+  expect(empty.code).not.toBe(0)
+  expect(empty.json()).toMatchObject({ error: { code: "provider_error", reason: "snapshot.empty" } })
+  const again = await sync(profile)
+  expect(item(again).receipt).toMatchObject({ created: 0, deleted: 0, unchanged: first.created })
+})
+
+it("a token of another member than the profile's is refused before any snapshot page is read", async () => {
+  const profile = await signedInProfile()
+  const service = fakeLinkedIn({ member: "urn:li:person:oThErMeMbEr" })
+  const refused = await sync(profile, service)
+  expect(refused.json()).toMatchObject({ error: { code: "authentication_error", reason: "sync.other-member" } })
+  expect(service.calls.map(({ path }) => path)).toEqual(["/rest/memberAuthorizations"])
+})
+
+it("a profile with no member on record is refused before LinkedIn is called", async () => {
+  const configFile = join(process.env.LNKD_CONFIG_DIR ?? "", "config.json")
+  mkdirSync(join(configFile, ".."), { recursive: true })
+  writeFileSync(configFile, JSON.stringify({ profiles: { unrecorded: {} } }))
+  try {
+    const keyring = memoryKeyring({ "linkedin-cli:token:unrecorded": FAKE_TOKEN })
+    const service = fakeLinkedIn()
+    const refused = await runCli(["unrecorded", "sync", "--json"], { keyring, service })
+    expect(refused.json()).toMatchObject({ error: { code: "authentication_error", reason: "session.missing" } })
+    expect(service.calls).toEqual([])
+  } finally {
+    rmSync(configFile, { force: true })
+  }
+})
+
+it("a 401 on the first page after memberAuthorizations took the token says LinkedIn has not enabled the data", async () => {
+  const profile = await signedInProfile()
+  const refused = await sync(profile, fakeLinkedIn({ dataNotEnabled: true }))
+  const error = (refused.json() as { error: Record<string, unknown> }).error
+  expect(error).toMatchObject({ code: "provider_unavailable", reason: "snapshot.not-enabled" })
+  expect(String(error.message)).toContain("a few hours")
+})
+
+it("a token LinkedIn refuses at memberAuthorizations is session.expired", async () => {
+  const profile = await signedInProfile()
+  const refused = await sync(profile, fakeLinkedIn({ failWith: 401 }))
+  expect(refused.json()).toMatchObject({ error: { code: "authentication_error", reason: "session.expired" } })
+})
+
+it("a 429 waits the Retry-After LinkedIn gives, then the sync goes on", async () => {
+  const profile = await signedInProfile()
+  const waits: number[] = []
+  const ran = await runCli(["personal", "sync", "--json"], {
+    ...profile,
+    service: fakeLinkedIn({ throttleOnce: 7 }),
+    sleep: async (ms) => {
+      waits.push(ms)
+    },
+  })
+  expect(ran.code, ran.err).toBe(0)
+  expect(waits).toContain(7000)
+})

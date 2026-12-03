@@ -1,7 +1,7 @@
 import type { SchemaNode } from "@wirecat/cli-base/codegen/runtime"
 import { expect, it } from "vitest"
 import { MANIFEST } from "../linkedin/manifest.js"
-import { FAKE_TOKEN, fakeLinkedIn } from "./fake-linkedin.js"
+import { FAKE_TOKEN, fakeLinkedIn, SNAPSHOT } from "./fake-linkedin.js"
 
 const BASE = "https://api.linkedin.com/rest"
 const HEADERS = { authorization: `Bearer ${FAKE_TOKEN}`, "linkedin-version": "202312" }
@@ -42,8 +42,30 @@ it("answers one element per snapshot page, and LinkedIn's 404 past the last one"
   expect(first.body.elements).toHaveLength(1)
   expect(first.body.elements).toEqual([expect.objectContaining({ snapshotDomain: "INBOX" })])
   const end = await get(service, "/memberSnapshotData?q=criteria&domain=INBOX&start=2")
-  expect(end).toEqual({ status: 404, body: { message: "No data found for this memberId.", status: 404 } })
-  expect((await get(service, "/memberSnapshotData?q=criteria&domain=INVITATIONS")).status).toBe(404)
+  expect(end).toEqual({ status: 404, body: { code: "", message: "No data found for this memberId.", status: 404 } })
+  expect((await get(service, "/memberSnapshotData?q=criteria&domain=CONTACTS")).status).toBe(404)
+})
+
+it("pages every domain in turn without a domain, login first and in lower case, total counting pages", async () => {
+  const service = fakeLinkedIn()
+  const first = await get(service, "/memberSnapshotData?q=criteria&start=0")
+  expect(first.body).toMatchObject({
+    paging: { start: 0, count: 10, total: SNAPSHOT.length },
+    elements: [{ snapshotDomain: "login" }],
+  })
+  expect((await get(service, `/memberSnapshotData?q=criteria&start=${SNAPSHOT.length}`)).status).toBe(404)
+  expect((await get(service, "/memberSnapshotData?q=criteria&domain=login")).status).toBe(200)
+  expect((await get(service, "/memberSnapshotData?q=criteria&domain=LOGIN")).status).toBe(400)
+})
+
+it("answers 401 to the data reads, not to memberAuthorizations, while LinkedIn has not enabled a new app's data", async () => {
+  const service = fakeLinkedIn({ dataNotEnabled: true })
+  expect((await get(service, "/memberAuthorizations?q=memberAndApplication")).status).toBe(200)
+  expect(await get(service, "/memberSnapshotData?q=criteria&start=0")).toEqual({
+    status: 401,
+    body: { message: "You are not authorized to call this API", status: 401 },
+  })
+  expect((await get(service, "/memberChangeLogs?q=memberAndApplication")).status).toBe(401)
 })
 
 it("refuses an unknown domain, an unknown parameter and a count outside 1 to 50 with 400, code and all", async () => {
@@ -66,11 +88,11 @@ it("reaches no host but LinkedIn's", async () => {
   ).rejects.toThrow()
 })
 
-it("writes its next link as LinkedIn's sample does, count included, and answers it", async () => {
+it("writes its next link as the live capture's, count included, and answers it", async () => {
   const service = fakeLinkedIn()
-  const first = await get(service, "/memberSnapshotData?q=criteria&domain=INBOX")
+  const first = await get(service, "/memberSnapshotData?q=criteria")
   const next = (first.body.paging as { links: { rel: string; href: string }[] }).links.find((one) => one.rel === "next")
-  expect(next?.href).toBe("/rest/memberSnapshotData?count=10&domain=INBOX&q=criteria&start=1")
+  expect(next?.href).toBe("/rest/memberSnapshotData?q=criteria&start=1&count=10")
   expect((await get(service, (next?.href ?? "").replace(/^\/rest/, ""))).status).toBe(200)
 })
 

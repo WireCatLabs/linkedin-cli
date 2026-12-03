@@ -35,6 +35,12 @@ Start with the first row. `lnkd doctor` reads no keyring and uses no network, so
 | `doctor` lists `files.problems` | Run each `chmod` that `doctor` prints after "to make it private:". `doctor` never changes a file mode itself. |
 | A write is refused | Change the profile's permissions, or unset `LNKD_READ_ONLY`. See [settings](configuration.md#permissions). |
 | The error says to sign in | Run the sign-in command that the error names, then the command again. |
+| `sync` says LinkedIn has not enabled the data yet (`snapshot.not-enabled`) | Wait a few hours and run `sync` again. A new app's data took from 18 minutes to 7 hours in our test. Keep the token. |
+| `sync` says LinkedIn answered no snapshot page or no rows (`snapshot.empty`) | Run `sync` again later. Nothing in the store changed. |
+| `sync` says the snapshot ended before its pages (`snapshot.incomplete`) | Run `sync` again later. Nothing in the store changed, and the next sync reads the snapshot from its first page. |
+| `sync` answers `state: "partial"` | It stopped before its deadline. Run the same `sync` again; it goes on from where it stopped. `status` shows how far it is. |
+| `sync` answers `complete: false` with issues | The store refused a part of the snapshot, such as a very large table. The rest is stored and searchable; the issues name what was refused. |
+| `sync` says the token is another member's (`sync.other-member`) | Run `session start` again for this profile with your own token. |
 
 ## Check that it is fixed
 

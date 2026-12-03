@@ -1,4 +1,6 @@
 {
+  "sync": "read",
+  "status": "read",
   "api member-authorizations": "read",
   "api member-snapshot-data": "read",
   "api member-change-logs": "read",

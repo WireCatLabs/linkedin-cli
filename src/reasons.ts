@@ -10,6 +10,11 @@ const OWN: [reason: string, code: string, message: string][] = [
   ["session.token-refused", "authentication_error", "LinkedIn refused the token session start was given"],
   ["session.no-member", "authentication_error", "LinkedIn named no member for this token: no data portability consent"],
   ["snapshot.no-data", "not_found", NO_DATA],
+  ["snapshot.not-enabled", "provider_unavailable", "LinkedIn has not enabled a new app's data yet; retry in hours"],
+  ["snapshot.empty", "provider_error", "LinkedIn answered no snapshot page or no rows at all; nothing was changed"],
+  ["snapshot.incomplete", "provider_error", "LinkedIn's snapshot ended before the pages it announced; nothing changed"],
+  ["snapshot.unreadable", "invalid_response", "LinkedIn's snapshot page is not a list of domains and rows"],
+  ["sync.other-member", "authentication_error", "the token is another LinkedIn member's than the profile's"],
   ["linkedin.version-refused", "provider_error", "LinkedIn no longer serves the API version lnkd sends"],
 ]
 

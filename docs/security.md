@@ -10,6 +10,27 @@ private file where no keyring works; the token goes only into the request's Auth
 address, an answer or a run record. The token comes from your own LinkedIn app: revoke it on LinkedIn to end it
 there, and `lnkd me session end` deletes the copy that `session start` kept on this computer.
 
+## What `session end` deletes, and how to delete your LinkedIn data
+
+`lnkd personal session end` deletes only the token: from the keyring, or from its private file. It keeps two things:
+
+- the member id `session start` recorded for the profile, in the state folder's `accounts/personal.json` (readable
+  by you only). `sync` and `status` use it to find the profile's copy;
+- what `lnkd personal sync` copied into the shared WireCat store: your messages, connections, invitations and profile
+  as LinkedIn's snapshot had them.
+
+To delete both, run `lnkd personal account remove --delete-data`. It signs the profile out, deletes the member id
+file and the profile's settings, and deletes the profile's records from the store. `--dry-run` lists what it would
+delete first; `--keep-data` deletes the sign-in but keeps the copy searchable. Run it when you leave LinkedIn's API
+or when you ask for your data to be deleted: LinkedIn's terms for this API ask an app to delete a member's data on
+request. Revoke the token in your LinkedIn app as well.
+
+The snapshot's pages are written only into the store, the file the records go to: each page waits there until the
+round's last page is in, then becomes records and is removed. The round's position is kept beside the member id file,
+in `checkpoints/personal/sync.json`, with no data in it; `account remove` deletes it. After `--keep-data`, the pages of
+an unfinished round stay in the store with the rest of the copy, until a later sync of the same member finishes a round
+or `--delete-data` removes them.
+
 `LNKD_TOKEN` is for CI only. When it is set, it wins over the keyring and the file, and it serves every profile.
 `session end` does not clear it: unset the variable yourself, and revoke the token on LinkedIn.
 

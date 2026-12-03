@@ -13,8 +13,9 @@ import type { ServiceApiManifest } from "@wirecat/cli-core"
  * https://learn.microsoft.com/en-us/linkedin/dma/member-data-portability/shared/snapshot-domain
  * less EVENTS, LOGIN and EASYAPPLY_BLOCKING, which a third party found to answer 400 live, plus `Events`, which they
  * found to work in EVENTS' place, and WHATSAPP_NUMBERS, which they found live though the page does not list it
- * (https://github.com/activout/Activout.MemberData/blob/main/docs/api-findings.md). An enum, so a typo is refused
- * before it spends the member's daily quota.
+ * (https://github.com/activout/Activout.MemberData/blob/main/docs/api-findings.md), plus `login`: the live snapshot
+ * of 2026-12-03 named the login domain in lower case, where the page's LOGIN answers 400. An enum, so a typo is
+ * refused before it spends the member's daily quota.
  */
 export const SNAPSHOT_DOMAINS = [
   "ADS_CLICKED",
@@ -82,6 +83,7 @@ export const SNAPSHOT_DOMAINS = [
   "PREMIUM_NOTES",
   "Events",
   "WHATSAPP_NUMBERS",
+  "login",
 ] as const
 
 export type OperationId = "memberAuthorizations" | "memberSnapshotData" | "memberChangeLogs"

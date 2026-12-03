@@ -4,11 +4,13 @@
 connections, invitations and messages, one page at a time, and the changes of the last 28 days. LinkedIn opens this
 API only to members in the EEA and Switzerland, with a token from your own LinkedIn app. `lnkd` only reads.
 
-This version signs in with `session` and reads with `api`, LinkedIn's three reads as they are. It keeps no copy of
-your data yet, and it has no search. You run the commands in a terminal or a script, or let an agent run them, and you
-decide for each profile what an agent may run.
+This version signs in with `session`, copies LinkedIn's whole snapshot of your data into the shared WireCat store on
+this computer with `sync`, where `wcat search all` finds it, and reads LinkedIn live with `api`. `status` says how far
+the copy is, and `account remove --delete-data` deletes it. `lnkd` has no search of its own. You run the commands in
+a terminal or a script, or let an agent run them, and you decide for each profile what an agent may run.
 
 `lnkd doctor` shows what is set up, and the [command reference](commands.md) lists every command: the shared ones
-such as `config` and `mcp`, `session` to sign in, and `api` for LinkedIn's three reads.
+such as `config` and `mcp`, `session` to sign in, `sync` and `status` for the copy, `account` to remove it, and `api`
+for LinkedIn's three reads.
 
 Start with [installation](installation.md), then [usage](usage.md).
