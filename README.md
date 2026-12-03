@@ -24,7 +24,7 @@
 
 - **Your LinkedIn inbox where your agent can read it.** `sync` copies your messages, connections, invitations and
   profile to your computer, and WireCat's search finds them next to your mail and chats.
-- **The official API, with your own app.** No browser session, no cookies, no scraping. You create a LinkedIn app
+- **The official API, with your own app.** No browser session and no scraping. You create a LinkedIn app
   for yourself and paste its token. WireCat has no LinkedIn app of its own and never sees your token.
 - **Read-only on LinkedIn.** It never sends a message, accepts an invitation or changes your profile.
 

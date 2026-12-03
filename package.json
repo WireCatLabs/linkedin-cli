@@ -15,7 +15,6 @@
     "local-first",
     "wirecat"
   ],
-  "homepage": "https://github.com/WireCatLabs/linkedin-cli#readme",
   "license": "Apache-2.0",
   "author": "Viacheslav Ptsarev",
   "repository": {
