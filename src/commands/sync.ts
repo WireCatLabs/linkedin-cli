@@ -35,7 +35,13 @@ const COVERAGE =
 const count = v.pipe(v.number(), v.integer(), v.minValue(0))
 const text = v.string()
 const rows = v.array(v.looseObject({}))
-const SYNCED = v.strictObject({ at: text, round: v.optional(text), pages: count, domains: v.record(text, count) })
+const SYNCED = v.strictObject({
+  at: text,
+  round: v.optional(text),
+  pages: count,
+  domains: v.record(text, count),
+  unsteady: v.optional(v.literal(true)),
+})
 const PROGRESS = {
   job: text,
   profile: text,
@@ -278,7 +284,7 @@ export const statusCommand = (): Command =>
         ...(round
           ? { done: round.cursor.start, total: lengthOf(round.cursor), complete: false, updatedAt: round.updatedAt }
           : last
-            ? { done: last.pages, total: last.pages, complete: true, updatedAt: last.at }
+            ? { done: last.pages, total: last.pages, complete: !last.unsteady, updatedAt: last.at }
             : { done: 0, complete: false }),
       })
       const step: NextStep | undefined =

@@ -157,7 +157,9 @@ it("a paging.total that changes during the round keeps the pages read, but the r
     item: { state: "complete", synced: { pages: SNAPSHOT.length } },
     meta: { complete: false, issues: [{ reason: "snapshot.unsteady", source: "/paging/total" }] },
   })
-  expect(await status(profile)).toMatchObject({ item: { last_sync: null } })
+  expect(await status(profile)).toMatchObject({
+    item: { state: "partial", last_sync: { pages: SNAPSHOT.length, unsteady: true } },
+  })
 })
 
 it("a rerun against a store that lost the round's pages starts the round over", async () => {
@@ -204,7 +206,7 @@ it("LinkedIn's end before paging.total imports the pages, but the round is not a
     meta: { complete: false, issues: [{ reason: "snapshot.unsteady" }] },
   })
   expect((await storedRecords(profile.env)).length).toBeGreaterThan(0)
-  expect(await status(profile)).toMatchObject({ item: { last_sync: null } })
+  expect(await status(profile)).toMatchObject({ item: { last_sync: { unsteady: true } } })
 })
 
 it("a sync reads past paging.total until LinkedIn's No data found, as its docs say total may count too few", async () => {

@@ -56,13 +56,15 @@ const CURSOR = v.strictObject({
 type Cursor = v.InferOutput<typeof CURSOR>
 
 /** The round's length for progress, or none once the pages outrun what LinkedIn announced (WC-LIFE-14). */
-export const lengthOf = ({ start, total }: Cursor) => (start < total ? total : undefined)
+export const lengthOf = ({ start, total }: Cursor) => (start <= total ? total : undefined)
 
 const SYNCED = v.object({
   at: v.string(),
   round: v.optional(v.string()),
   pages: v.number(),
   domains: v.record(v.string(), v.number()),
+  /** Imported, but its paging was unsteady, so no sweep may take it for LinkedIn's whole copy. */
+  unsteady: v.optional(v.literal(true)),
 })
 export type Synced = v.InferOutput<typeof SYNCED>
 
@@ -228,10 +230,16 @@ export const syncSnapshot = async ({
     account,
     batchId: `${IDENTITY.command}-snapshot-${cursor.round}`,
   })
-  const synced: Synced = { at: now().toISOString(), round: cursor.round, pages: cursor.start, domains }
   const unsteady = cursor.unsteady === true
+  const synced: Synced = {
+    at: now().toISOString(),
+    round: cursor.round,
+    pages: cursor.start,
+    domains,
+    ...(unsteady ? { unsteady } : {}),
+  }
   const complete = receipt.refused === 0 && !unsteady
-  if (complete) await store.sync.setSyncState(key, LAST_ROUND, JSON.stringify(synced))
+  if (receipt.refused === 0) await store.sync.setSyncState(key, LAST_ROUND, JSON.stringify(synced))
   const total = cursor.start
   await drop(cursor)
   return {
