@@ -36,9 +36,9 @@ export const sessionCommand = (): Command =>
       "Member Data Portability API (Member), scope r_dma_portability_self_serve.",
     guide: GUIDE,
     endNote: "It leaves your LinkedIn app and its token as they are; revoke the token on LinkedIn to end it there.",
-    verify: async (command, token) => {
-      // The same check runs for `session status --check`, where a 401 means a saved token that expired.
-      const failure = command.name() === "start" ? signInFailure : linkedinFailure
+    verify: async (command, token, _events, _site, mode) => {
+      // `session status --check` runs the same check, where a 401 means a saved token that expired.
+      const failure = mode === "start" ? signInFailure : linkedinFailure
       const call = linkedinCall({ fetch: serviceFetch(contextOf(command).environment), token: () => token, failure })
       const member = memberOf(
         await call("memberAuthorizations", { path: {}, query: { q: "memberAndApplication" }, headers: {}, fields: {} }),
