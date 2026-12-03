@@ -129,7 +129,11 @@ Languages: en, ru, es.
 - **Records gone from a newer snapshot stay in the store for now.** cli-core's records import has no "this is the
   whole list, mark the rest deleted" mode; lnkd does not write one of its own (WC-ARCH-5); it waits for
   cli-core#3631. In the capture `total` was right for the snapshot and wrong for the change log (0 with 3 events).
-- **A large unmapped table is refused whole** (a cli-core bug): the converter clips a document at 1,040,000 bytes,
+  Before that sweep is turned on, a round must also prove it holds one snapshot: today a round restarts only when
+  `total` changes, so a snapshot LinkedIn rebuilds between two runs with the same page count is imported mixed with
+  the old one. Harmless while nothing is deleted; with the sweep it could delete rows that are in neither half.
+- **A large unmapped table is refused whole** (a cli-core bug, fixed in cli-core#3638, not yet released): the
+  converter clips a document at 1,040,000 bytes,
   the store takes 1,000,000 characters. The sync answers `complete: false` with the refusal as an issue and does not
   save the round as the last sync.
 - **`status`** reads only this computer: the round in progress from the checkpoint, in `progressOf`'s shape

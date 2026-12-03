@@ -23,6 +23,7 @@ import { PROVIDER } from "./provider.js"
 /** The last round whose every page reached the store: what `status` reports as the last sync. */
 export const LAST_ROUND = "snapshot"
 const STAGED = (start: number) => `snapshot-page:${start}`
+const STAGED_COUNT = "snapshot-pages"
 
 const EMPTY =
   "LinkedIn answered no snapshot page at all, which is not a member's whole copy; nothing was changed. Try again later"
@@ -114,9 +115,14 @@ export const syncSnapshot = async ({
 }: SyncOptions): Promise<SyncReport> => {
   const key = { provider: PROVIDER.name, account }
   const staged = async (start: number) => (await store.sync.syncState(key, STAGED(start)))?.value
+  // Kept in the store beside the pages, so a lost checkpoint still says how many there are to remove.
+  const stagedCount = async () =>
+    parsed(v.pipe(v.number(), v.integer(), v.minValue(0)), (await store.sync.syncState(key, STAGED_COUNT))?.value) ?? 0
   const drop = async (cursor: Cursor | undefined) => {
     clearCheckpoint(checkpoint)
-    for (let start = 0; start < (cursor?.total ?? 0); start++) await store.sync.clearSyncState(key, STAGED(start))
+    const count = Math.max(cursor?.total ?? 0, await stagedCount())
+    for (let start = 0; start < count; start++) await store.sync.clearSyncState(key, STAGED(start))
+    await store.sync.clearSyncState(key, STAGED_COUNT)
   }
 
   let cursor = roundOf(checkpoint)?.cursor
@@ -175,6 +181,7 @@ export const syncSnapshot = async ({
       continue
     }
     const round = cursor?.round ?? now().toISOString()
+    if (start + 1 > (await stagedCount())) await store.sync.setSyncState(key, STAGED_COUNT, String(start + 1))
     await store.sync.setSyncState(key, STAGED(start), JSON.stringify(page.domains))
     cursor = { start: start + 1, total: page.total, round }
     saveCheckpoint(checkpoint, { cursor, done: cursor.start, total: cursor.total }, now())

@@ -27,7 +27,9 @@ request. Revoke the token in your LinkedIn app as well.
 
 The snapshot's pages are written only into the store, the file the records go to: each page waits there until the
 round's last page is in, then becomes records and is removed. The round's position is kept beside the member id file,
-in `checkpoints/personal/sync.json`, with no data in it; `account remove` deletes it.
+in `checkpoints/personal/sync.json`, with no data in it; `account remove` deletes it. After `--keep-data`, the pages of
+an unfinished round stay in the store with the rest of the copy, until a later sync of the same member finishes a round
+or `--delete-data` removes them.
 
 `LNKD_TOKEN` is for CI only. When it is set, it wins over the keyring and the file, and it serves every profile.
 `session end` does not clear it: unset the variable yourself, and revoke the token on LinkedIn.

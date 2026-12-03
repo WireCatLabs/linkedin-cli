@@ -168,6 +168,20 @@ it("a rerun against a store that lost the round's pages starts the round over", 
   expect(starts(service)[0]).toBe(0)
 })
 
+it("a round whose checkpoint was lost still removes every page it staged once a later round finishes", async () => {
+  const profile = await signedInProfile()
+  expect((await sync(profile, fakeLinkedIn(), "--max-pages", "6")).code).toBe(0)
+  rmSync(checkpointOf(profile))
+  expect((await sync(profile, fakeLinkedIn({ pages: SNAPSHOT.slice(0, 3) }))).code).toBe(0)
+  const left = await withStore(profile.env, async (store) => {
+    const key = { provider: "linkedin", account: FAKE_MEMBER }
+    const names = ["snapshot-pages", ...[...SNAPSHOT.keys()].map((start) => `snapshot-page:${start}`)]
+    const found = await Promise.all(names.map(async (name) => ((await store.sync.syncState(key, name)) ? name : "")))
+    return found.filter(Boolean)
+  })
+  expect(left).toEqual([])
+})
+
 it("--rescan drops a round in progress and starts from the first page", async () => {
   const profile = await signedInProfile()
   expect((await sync(profile, fakeLinkedIn(), "--max-pages", "3")).code).toBe(0)
