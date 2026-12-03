@@ -55,18 +55,18 @@ const starts = (service: ReturnType<typeof fakeLinkedIn>) =>
 
 const item = (ran: { json: () => Record<string, unknown> }) => ran.json().item as Record<string, unknown>
 
-it("sync reads each of paging.total pages once, stops there, and imports the round whole", async () => {
+it("sync reads each page once up to LinkedIn's No data found, and imports the round whole", async () => {
   const profile = await signedInProfile()
   const service = fakeLinkedIn()
   const ran = await sync(profile, service)
   expect(ran.code, ran.err).toBe(0)
-  expect(starts(service)).toEqual([...SNAPSHOT.keys()])
+  expect(starts(service)).toEqual([...SNAPSHOT.keys(), SNAPSHOT.length])
   expect(service.calls[0]?.path).toBe("/rest/memberAuthorizations")
   expect(service.refusals).toEqual([])
   expect(ran.json().meta).not.toHaveProperty("complete", false)
   expect(item(ran)).toMatchObject({
     state: "complete",
-    progress: { done: SNAPSHOT.length, total: SNAPSHOT.length, requests: SNAPSHOT.length },
+    progress: { done: SNAPSHOT.length, total: SNAPSHOT.length, requests: SNAPSHOT.length + 1 },
     round: null,
     synced: {
       pages: SNAPSHOT.length,
@@ -137,7 +137,7 @@ it("a run its budget stops answers partial with the same command next, and the r
   const second = fakeLinkedIn()
   const resumed = await sync(profile, second)
   expect(resumed.code, resumed.err).toBe(0)
-  expect(starts(second)).toEqual([...SNAPSHOT.keys()].slice(4))
+  expect(starts(second)).toEqual([...SNAPSHOT.keys(), SNAPSHOT.length].slice(4))
   expect(item(resumed)).toMatchObject({ state: "complete", synced: { pages: SNAPSHOT.length } })
   const whole = await signedInProfile()
   const once = item(await sync(whole))
@@ -146,14 +146,20 @@ it("a run its budget stops answers partial with the same command next, and the r
   )
 })
 
-it("a rerun whose snapshot changed length since the round began starts the round over, never mixing the two", async () => {
+it("a paging.total that changes during the round keeps the pages read, but the round is not a whole copy", async () => {
   const profile = await signedInProfile()
   expect((await sync(profile, fakeLinkedIn(), "--max-pages", "3")).code).toBe(0)
-  const changed = fakeLinkedIn({ pages: SNAPSHOT.slice(0, -1) })
-  const ran = await sync(profile, changed)
+  const grown = fakeLinkedIn({ total: SNAPSHOT.length + 5 })
+  const ran = await sync(profile, grown)
   expect(ran.code, ran.err).toBe(0)
-  expect(starts(changed)).toEqual([3, ...SNAPSHOT.slice(0, -1).keys()])
-  expect(item(ran)).toMatchObject({ synced: { pages: SNAPSHOT.length - 1 } })
+  expect(starts(grown)).toEqual([...SNAPSHOT.keys(), SNAPSHOT.length].slice(3))
+  expect(ran.json()).toMatchObject({
+    item: { state: "complete", synced: { pages: SNAPSHOT.length } },
+    meta: { complete: false, issues: [{ reason: "snapshot.unsteady", source: "/paging/total" }] },
+  })
+  expect(await status(profile)).toMatchObject({
+    item: { state: "partial", last_sync: { pages: SNAPSHOT.length, unsteady: true } },
+  })
 })
 
 it("a rerun against a store that lost the round's pages starts the round over", async () => {
@@ -191,26 +197,65 @@ it("--rescan drops a round in progress and starts from the first page", async ()
   expect(item(ran)).toMatchObject({ progress: { done: 2 } })
 })
 
-it("a 404 before paging.total pages is refused as incomplete, imports nothing, and the next sync starts over", async () => {
+it("LinkedIn's end before paging.total imports the pages, but the round is not a whole copy", async () => {
   const profile = await signedInProfile()
   const short = await sync(profile, fakeLinkedIn({ total: SNAPSHOT.length + 2 }))
-  expect(short.json()).toMatchObject({ error: { code: "provider_error", reason: "snapshot.incomplete" } })
-  expect(await storedRecords(profile.env)).toEqual([])
-  expect(await status(profile)).toMatchObject({ item: { done: 0, last_sync: null } })
-  const service = fakeLinkedIn()
-  expect((await sync(profile, service)).code).toBe(0)
-  expect(starts(service)[0]).toBe(0)
+  expect(short.code, short.err).toBe(0)
+  expect(short.json()).toMatchObject({
+    item: { state: "complete", synced: { pages: SNAPSHOT.length } },
+    meta: { complete: false, issues: [{ reason: "snapshot.unsteady" }] },
+  })
+  expect((await storedRecords(profile.env)).length).toBeGreaterThan(0)
+  expect(await status(profile)).toMatchObject({ item: { last_sync: { unsteady: true } } })
 })
 
-it("a sync stops at paging.total even when LinkedIn would answer more pages, empty or not", async () => {
+it("a sync reads past paging.total until LinkedIn's No data found, as its docs say total may count too few", async () => {
   const profile = await signedInProfile()
   const fewer = fakeLinkedIn({ total: 3 })
   const ran = await sync(profile, fewer)
   expect(ran.code, ran.err).toBe(0)
-  expect(starts(fewer)).toEqual([0, 1, 2])
-  const empty = fakeLinkedIn({ emptyPastEnd: true })
-  expect((await sync(profile, empty)).code).toBe(0)
-  expect(starts(empty)).toEqual([...SNAPSHOT.keys()])
+  expect(starts(fewer)).toEqual([...SNAPSHOT.keys(), SNAPSHOT.length])
+  expect(item(ran)).toMatchObject({ synced: { pages: SNAPSHOT.length } })
+  expect(await status(profile)).toMatchObject({ item: { done: SNAPSHOT.length, total: SNAPSHOT.length } })
+})
+
+it("a page with no domain past paging.total is not the end: the round is incomplete", async () => {
+  const profile = await signedInProfile()
+  const ran = await sync(profile, fakeLinkedIn({ emptyPastEnd: true }))
+  expect(ran.json()).toMatchObject({ error: { reason: "snapshot.incomplete" } })
+  expect(await storedRecords(profile.env)).toEqual([])
+})
+
+it("a 404 without LinkedIn's No data found fails the run and keeps the pages read for the next one", async () => {
+  const profile = await signedInProfile()
+  const ran = await sync(profile, fakeLinkedIn({ strayNotFoundAt: 2 }))
+  expect(ran.code).not.toBe(0)
+  expect(ran.json()).toMatchObject({ error: { code: "not_found" } })
+  expect(ran.json().error).not.toHaveProperty("reason", "snapshot.no-data")
+  expect(await storedRecords(profile.env)).toEqual([])
+  expect(await status(profile)).toMatchObject({ item: { state: "partial", done: 2 } })
+  const service = fakeLinkedIn()
+  expect((await sync(profile, service)).code).toBe(0)
+  expect(starts(service)[0]).toBe(2)
+})
+
+it("a snapshot that never ends stops at the page bound as incomplete", async () => {
+  const profile = await signedInProfile()
+  const first = fakeLinkedIn({ endless: true })
+  const partial = await sync(profile, first, "--max-pages", "1000")
+  expect(partial.json()).toMatchObject({ item: { state: "partial", progress: { total: null } } })
+  expect(await status(profile)).toMatchObject({ item: { state: "partial", total: null } })
+  const second = fakeLinkedIn({ endless: true })
+  const ran = await sync(profile, second, "--max-pages", "1000")
+  expect(ran.json()).toMatchObject({ error: { reason: "snapshot.incomplete" } })
+  expect(Math.max(...starts(first), ...starts(second))).toBe(400)
+  expect(await storedRecords(profile.env)).toEqual([])
+  expect(existsSync(checkpointOf(profile))).toBe(false)
+  const left = await withStore(profile.env, async (store) => {
+    const key = { provider: "linkedin", account: FAKE_MEMBER }
+    return (await store.sync.syncState(key, "snapshot-page:0")) ?? (await store.sync.syncState(key, "snapshot-pages"))
+  })
+  expect(left).toBeUndefined()
 })
 
 it("a snapshot of pages with no rows is refused as empty and never marked as a sync", async () => {

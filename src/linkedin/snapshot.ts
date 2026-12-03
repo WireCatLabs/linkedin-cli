@@ -22,8 +22,10 @@ export interface SnapshotPage {
 }
 
 /**
- * Page `start` of the member's snapshot, or `undefined` for LinkedIn's 404, which means the pages ended. Every page
- * carries `paging.total`, the snapshot's length in pages (46 in the owner's capture of 2026-12-03, matching the 404).
+ * Page `start` of the member's snapshot, or `undefined` for LinkedIn's "No data found for this memberId", which its
+ * docs name as the end. Every page carries `paging.total`, which the same docs say "may not fully reflect the total
+ * number of pages to be retrieved as some data is retrieved through offline systems" (it matched the end, 46, in the
+ * owner's capture of 2026-12-03).
  */
 export const readPage = async (call: ServiceApiCall, start: number): Promise<SnapshotPage | undefined> => {
   let answer: unknown

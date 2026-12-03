@@ -24,27 +24,47 @@ import { PROVIDER } from "./provider.js"
 export const LAST_ROUND = "snapshot"
 const STAGED = (start: number) => `snapshot-page:${start}`
 const STAGED_COUNT = "snapshot-pages"
+// LinkedIn's end is its "No data found" answer, and `paging.total` may count fewer pages than there are (see readPage);
+// the owner's snapshot had 46. A bound keeps a snapshot that never ends from reading forever.
+const MAX_PAGES = 400
 
 const EMPTY =
   "LinkedIn answered no snapshot page at all, which is not a member's whole copy; nothing was changed. Try again later"
 const NO_ROWS = "LinkedIn's snapshot has pages but no rows, which is not a member's whole copy; nothing was changed"
 const INCOMPLETE =
-  "LinkedIn's snapshot ended before the number of pages it announced, so the copy is not whole; nothing was changed " +
-  "and the next run starts the round over"
+  "LinkedIn's snapshot lost pages this sync had stored, so the copy is not whole; nothing was changed and the next " +
+  "run starts the round over"
+/** Why a round imported in full still cannot count as LinkedIn's whole copy. */
+export const UNSTEADY = "LinkedIn's page count changed during the round or did not match where the pages ended"
+const ENDLESS =
+  `LinkedIn's snapshot went on past ${MAX_PAGES} pages without its end, so the copy is not whole; nothing was ` +
+  "changed and the next run starts the round over"
+const BLANK_PAGE =
+  "LinkedIn answered a snapshot page with no domain in it instead of its end, so the copy is not whole; nothing was " +
+  "changed and the next run starts the round over"
 
-/** Where a round stands: the next page to read, the round's length, and when its first page was read. */
+/**
+ * Where a round stands: the next page to read, the `total` its first page announced, when that page was read, and
+ * whether a later page announced another `total`.
+ */
 const CURSOR = v.strictObject({
   start: v.pipe(v.number(), v.integer(), v.minValue(0)),
   total: v.pipe(v.number(), v.integer(), v.minValue(1)),
   round: v.string(),
+  unsteady: v.optional(v.literal(true)),
 })
 type Cursor = v.InferOutput<typeof CURSOR>
+
+/** The round's length for progress, or none once the pages outrun what LinkedIn announced (WC-LIFE-14). */
+export const lengthOf = ({ start, total }: Cursor) => (start <= total ? total : undefined)
 
 const SYNCED = v.object({
   at: v.string(),
   round: v.optional(v.string()),
   pages: v.number(),
   domains: v.record(v.string(), v.number()),
+  /** Imported, but its paging was unsteady, so no sweep may take it for LinkedIn's whole copy. */
+  unsteady: v.optional(v.literal(true)),
 })
 export type Synced = v.InferOutput<typeof SYNCED>
 
@@ -81,8 +101,9 @@ export interface SyncReport {
   /** The finished round, written into the store as records. */
   synced?: Synced
   receipt?: IngestReceipt & { export: ImportIssue[] }
-  /** A finished round that is not a whole copy in the store: rows were refused. */
+  /** A finished round that is not a whole copy in the store: rows were refused, or the paging was `unsteady`. */
   complete: boolean
+  unsteady?: boolean
 }
 
 export interface SyncOptions {
@@ -140,7 +161,6 @@ export const syncSnapshot = async ({
       }
 
   let requests = 0
-  let restarted = false
   const stop = () => {
     const taken = budget.take()
     return taken === "deadline" && budget.first?.() ? null : taken
@@ -148,12 +168,16 @@ export const syncSnapshot = async ({
   const partial = (stopped: BudgetStop): SyncReport => ({
     state: "partial",
     stopped,
-    progress: { done: cursor?.start ?? 0, total: cursor?.total ?? null, requests },
+    progress: { done: cursor?.start ?? 0, total: (cursor && lengthOf(cursor)) ?? null, requests },
     round: cursor?.round ?? null,
     complete: false,
   })
+  const incomplete = async (message: string) => {
+    await drop(cursor)
+    return new CliError("provider_error", message, { reason: "snapshot.incomplete", retryable: true })
+  }
 
-  while (cursor === undefined || cursor.start < cursor.total) {
+  for (;;) {
     const start = cursor?.start ?? 0
     const stopped = stop()
     if (stopped) return partial(stopped)
@@ -167,33 +191,31 @@ export const syncSnapshot = async ({
       throw error
     }
     if (page === undefined) {
-      if (start === 0) throw new CliError("provider_error", EMPTY, { reason: "snapshot.empty", retryable: true })
-      await drop(cursor)
-      throw new CliError("provider_error", INCOMPLETE, { reason: "snapshot.incomplete", retryable: true })
+      if (cursor === undefined)
+        throw new CliError("provider_error", EMPTY, { reason: "snapshot.empty", retryable: true })
+      // LinkedIn's docs make its "No data found" the end and `total` a count that "may not fully reflect" the pages,
+      // so an end before `total` is taken, but the round may not pass for the whole copy a sweep could trust.
+      if (start < cursor.total) cursor = { ...cursor, unsteady: true }
+      break
     }
-    if (cursor !== undefined && page.total !== cursor.total) {
-      // LinkedIn made a new snapshot since the round began: its pages are not the ones the round holds.
-      await drop(cursor)
-      cursor = undefined
-      if (restarted)
-        throw new CliError("provider_error", INCOMPLETE, { reason: "snapshot.incomplete", retryable: true })
-      restarted = true
-      continue
-    }
-    const round = cursor?.round ?? now().toISOString()
+    if (page.domains.length === 0) throw await incomplete(BLANK_PAGE)
+    if (start === MAX_PAGES) throw await incomplete(ENDLESS)
+    const unsteady = cursor?.unsteady || (cursor !== undefined && page.total !== cursor.total)
     if (start + 1 > (await stagedCount())) await store.sync.setSyncState(key, STAGED_COUNT, String(start + 1))
     await store.sync.setSyncState(key, STAGED(start), JSON.stringify(page.domains))
-    cursor = { start: start + 1, total: page.total, round }
-    saveCheckpoint(checkpoint, { cursor, done: cursor.start, total: cursor.total }, now())
+    cursor = {
+      start: start + 1,
+      total: cursor?.total ?? page.total,
+      round: cursor?.round ?? now().toISOString(),
+      ...(unsteady ? { unsteady: true as const } : {}),
+    }
+    saveCheckpoint(checkpoint, { cursor, done: cursor.start, total: lengthOf(cursor) }, now())
   }
 
   const pages: LinkedinSnapshotPage[] = []
-  for (let start = 0; start < cursor.total; start++) {
+  for (let start = 0; start < cursor.start; start++) {
     const domains = parsed(v.array(v.custom<LinkedinSnapshotPage>(isPage)), await staged(start))
-    if (domains === undefined) {
-      await drop(cursor)
-      throw new CliError("provider_error", INCOMPLETE, { reason: "snapshot.incomplete", retryable: true })
-    }
+    if (domains === undefined) throw await incomplete(INCOMPLETE)
     for (const domain of domains) pages.push(domain)
   }
   const domains: Record<string, number> = {}
@@ -208,10 +230,17 @@ export const syncSnapshot = async ({
     account,
     batchId: `${IDENTITY.command}-snapshot-${cursor.round}`,
   })
-  const synced: Synced = { at: now().toISOString(), round: cursor.round, pages: cursor.total, domains }
-  const complete = receipt.refused === 0
-  if (complete) await store.sync.setSyncState(key, LAST_ROUND, JSON.stringify(synced))
-  const total = cursor.total
+  const unsteady = cursor.unsteady === true
+  const synced: Synced = {
+    at: now().toISOString(),
+    round: cursor.round,
+    pages: cursor.start,
+    domains,
+    ...(unsteady ? { unsteady } : {}),
+  }
+  const complete = receipt.refused === 0 && !unsteady
+  if (receipt.refused === 0) await store.sync.setSyncState(key, LAST_ROUND, JSON.stringify(synced))
+  const total = cursor.start
   await drop(cursor)
   return {
     state: "complete",
@@ -220,5 +249,6 @@ export const syncSnapshot = async ({
     synced,
     receipt,
     complete,
+    ...(unsteady ? { unsteady } : {}),
   }
 }

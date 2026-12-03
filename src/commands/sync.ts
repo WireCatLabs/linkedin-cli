@@ -26,7 +26,7 @@ import { linkedinCall, REQUESTS } from "../linkedin/call.js"
 import { syncFailure } from "../linkedin/http.js"
 import { memberOf } from "../linkedin/member.js"
 import { PROVIDER } from "../provider.js"
-import { checkpointFor, lastRoundOf, roundOf, syncSnapshot } from "../sync.js"
+import { checkpointFor, lastRoundOf, lengthOf, roundOf, syncSnapshot, UNSTEADY } from "../sync.js"
 
 const COVERAGE =
   "LinkedIn's whole copy of your data as of the last sync: messages, connections, invitations and profile; " +
@@ -35,7 +35,13 @@ const COVERAGE =
 const count = v.pipe(v.number(), v.integer(), v.minValue(0))
 const text = v.string()
 const rows = v.array(v.looseObject({}))
-const SYNCED = v.strictObject({ at: text, round: v.optional(text), pages: count, domains: v.record(text, count) })
+const SYNCED = v.strictObject({
+  at: text,
+  round: v.optional(text),
+  pages: count,
+  domains: v.record(text, count),
+  unsteady: v.optional(v.literal(true)),
+})
 const PROGRESS = {
   job: text,
   profile: text,
@@ -188,11 +194,23 @@ export const syncCommand = (): Command =>
             : stuck
               ? `this run read no page: raise --timeout or --max-pages, then run sync again; see progress: ${progressAt}`
               : `run sync again to continue; see progress: ${progressAt}`
-        const issues = (report.receipt?.errors ?? []).map((one) => ({
-          code: "validation_error" as const,
-          reason: one.code,
-          source: one.pointer || "/",
-        }))
+        const issues = [
+          ...(report.receipt?.errors ?? []).map((one) => ({
+            code: "validation_error" as const,
+            reason: one.code,
+            source: one.pointer || "/",
+          })),
+          ...(report.unsteady
+            ? [
+                {
+                  code: "provider_error" as const,
+                  reason: "snapshot.unsteady",
+                  source: "/paging/total",
+                  message: UNSTEADY,
+                },
+              ]
+            : []),
+        ]
         const { receipt, ...rest } = report
         const item = {
           profile,
@@ -264,9 +282,9 @@ export const statusCommand = (): Command =>
         job: "sync",
         profile,
         ...(round
-          ? { done: round.cursor.start, total: round.cursor.total, complete: false, updatedAt: round.updatedAt }
+          ? { done: round.cursor.start, total: lengthOf(round.cursor), complete: false, updatedAt: round.updatedAt }
           : last
-            ? { done: last.pages, total: last.pages, complete: true, updatedAt: last.at }
+            ? { done: last.pages, total: last.pages, complete: !last.unsteady, updatedAt: last.at }
             : { done: 0, complete: false }),
       })
       const step: NextStep | undefined =
