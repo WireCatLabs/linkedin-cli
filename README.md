@@ -17,8 +17,8 @@ Code, Codex or any agent that speaks MCP) read it with the same commands.
 - **Read-only.** It never writes to LinkedIn: no messages, no invitations, no profile changes.
 - **Official API only.** No browser session, no scraping, no LinkedIn web-app internals.
 
-This version signs in and reads LinkedIn's API with `api`. Copying your data into the local store with `sync`, and
-searching it offline, come in the next versions.
+This version signs in, reads LinkedIn's API with `api`, and copies your data into the local WireCat store with
+`sync`. Read commands and MCP tools over that copy come in the next version.
 
 ## What it never does
 
@@ -49,12 +49,27 @@ and keeps it in the keyring:
 
 LinkedIn gives no refresh token. When the token expires, `lnkd` says so and names these steps again.
 
+**A new app's data can take hours.** Right after you create the app and consent, LinkedIn already confirms the token
+but refuses the data itself ([how long](docs/troubleshooting.md)). `sync` then says that LinkedIn has not enabled
+the data yet: run it again a few hours later. You do not need a new token.
+
 In CI, set `LNKD_TOKEN` instead. It wins over the keyring, serves every profile, and `session end` does not clear it.
 
 ```sh
-lnkd me api member-authorizations
+lnkd me sync
+lnkd me status
 lnkd me api member-snapshot-data --domain PROFILE
 ```
+
+`sync` reads LinkedIn's whole snapshot of your data, page by page, and writes its messages, connections,
+invitations and profile into the shared WireCat store on this computer, where `wcat search` finds them. Every other
+table of the snapshot (skills, logins, likes and the rest) is kept as a searchable document. A run that nears its
+deadline stops, keeps the pages it read and says so; run it again and it goes on from there (`--rescan` starts
+over). The pages wait in the store until the last one is in, then become records and are removed; the same snapshot
+twice changes nothing. LinkedIn does not say how soon a new message reaches the snapshot. Something you delete on
+LinkedIn stays in the store for now: a later sync adds and updates, but does not yet mark what the snapshot no longer
+has as deleted. `status` shows how far the sync is and the last whole sync, without calling LinkedIn. To delete the copy, run `lnkd me account remove --delete-data` (see
+[docs/security.md](docs/security.md)).
 
 ## Use it with your agent
 

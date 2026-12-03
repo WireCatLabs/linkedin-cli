@@ -73,6 +73,43 @@
     },
     {
       "path": [
+        "sync"
+      ],
+      "summary": "copy LinkedIn's whole snapshot of your data into the local store",
+      "effects": {
+        "remote": "read",
+        "local": "write"
+      },
+      "permission": "sync",
+      "entity": "linkedin_sync"
+    },
+    {
+      "path": [
+        "status"
+      ],
+      "summary": "how far the sync is and the last whole sync, without calling LinkedIn",
+      "effects": {
+        "remote": "none",
+        "local": "read"
+      },
+      "permission": "status",
+      "entity": "linkedin_sync_progress"
+    },
+    {
+      "path": [
+        "account",
+        "remove"
+      ],
+      "summary": "sign this profile out and forget it, keeping or deleting its data",
+      "effects": {
+        "remote": "none",
+        "local": "write"
+      },
+      "permission": "account.remove",
+      "entity": "account_removal"
+    },
+    {
+      "path": [
         "api",
         "list"
       ],
@@ -621,7 +658,27 @@
       ]
     },
     "tasks": null,
-    "sync": null,
+    "sync": {
+      "run": [
+        "{profile}",
+        "sync",
+        "--record",
+        "--json"
+      ],
+      "last": [
+        "runs",
+        "list",
+        "command:sync",
+        "status:success",
+        "--limit",
+        "50",
+        "--no-record",
+        "--json"
+      ],
+      "lastShape": "runs",
+      "what": "messages, contacts, invitations, profile",
+      "note": null
+    },
     "storeInfo": null,
     "storeTables": null,
     "storeTableSizes": null,
@@ -643,7 +700,27 @@
         "--record",
         "--json"
       ],
-      "remove": null,
+      "remove": {
+        "minVersion": "0.0.0",
+        "keepData": [
+          "{profile}",
+          "account",
+          "remove",
+          "--keep-data",
+          "--record",
+          "--json"
+        ],
+        "deleteData": [
+          "{profile}",
+          "account",
+          "remove",
+          "--delete-data",
+          "--record",
+          "--json"
+        ],
+        "dryRun": "--dry-run",
+        "confirm": "--yes"
+      },
       "removes": [
         "signIn"
       ],

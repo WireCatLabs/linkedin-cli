@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, expect, it } from "vitest"
-import { fakeLinkedIn } from "./testing/fake-linkedin.js"
+import { fakeLinkedIn, SNAPSHOT } from "./testing/fake-linkedin.js"
 import { runCli } from "./testing/harness.js"
 
 const configDir = process.env.LNKD_CONFIG_DIR
@@ -78,12 +78,12 @@ it("api member-snapshot-data without a domain walks every domain's pages in turn
     }
     domains.push(JSON.stringify(ran.json()).match(/"snapshotDomain":"(\w+)"/)?.[1] ?? "")
   }
-  expect(domains).toEqual(["PROFILE", "CONNECTIONS", "INBOX", "INBOX"])
+  expect(domains).toEqual(SNAPSHOT.map(({ domain }) => domain))
 })
 
 it("a domain LinkedIn does not take is refused before anything is sent", async () => {
   const service = fakeLinkedIn()
-  for (const domain of ["EVENTS", "inbox"]) {
+  for (const domain of ["EVENTS", "inbox", "LOGIN"]) {
     const ran = await runCli(["personal", "api", "member-snapshot-data", "--domain", domain, "--json"], { service })
     expect(ran.code).toBe(2)
     expect(ran.json()).toMatchObject({ error: { code: "validation_error" } })
@@ -91,6 +91,8 @@ it("a domain LinkedIn does not take is refused before anything is sent", async (
   expect(service.calls).toEqual([])
   const known = await runCli(["personal", "api", "member-snapshot-data", "--domain", "Events", "--json"], { service })
   expect(known.json()).toMatchObject({ error: { reason: "snapshot.no-data" } })
+  const login = await runCli(["personal", "api", "member-snapshot-data", "--domain", "login", "--json"], { service })
+  expect(login.code).toBe(0)
 })
 
 it("a page index below 0 or a count outside LinkedIn's 1 to 50 is refused before anything is sent", async () => {

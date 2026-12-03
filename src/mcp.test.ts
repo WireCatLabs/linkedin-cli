@@ -81,7 +81,7 @@ it("a denied command is offered as unavailable and refused before any request (W
   const options: RunOptions & ServiceEnvironment = { tty: false, keyring: signedIn(), fetch: service.fetch }
   const mcp = await mcpOverStdio((streams) => run(["personal", "mcp", "serve"], { ...options, ...streams }))
   try {
-    const found = await mcp.call("lnkd_tools_search", { query: "member snapshot data" })
+    const found = await mcp.call("lnkd_tools_search", { query: "api member-snapshot-data" })
     expect(found.body).toMatchObject({
       items: expect.arrayContaining([
         expect.objectContaining({

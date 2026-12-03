@@ -18,6 +18,12 @@ const NEW_TOKEN =
 
 const SNAPSHOT: OperationId = "memberSnapshotData"
 
+export const tokenExpired = (status = 401) =>
+  new CliError("authentication_error", `LinkedIn refused the token: it expired or was revoked; ${NEW_TOKEN}`, {
+    status,
+    reason: "session.expired",
+  })
+
 /**
  * LinkedIn's refusals that mean more than their status. 401: the token expired (no refresh token exists) or was
  * revoked. 404 on a snapshot page: the pages ended, LinkedIn's "No data found for this memberId". 426: the version
@@ -28,11 +34,7 @@ export const linkedinFailure = (
   _answer: unknown,
   operation: ManifestOperation,
 ): CliError | undefined => {
-  if (status === 401)
-    return new CliError("authentication_error", `LinkedIn refused the token: it expired or was revoked; ${NEW_TOKEN}`, {
-      status,
-      reason: "session.expired",
-    })
+  if (status === 401) return tokenExpired(status)
   if (status === 404 && operation.id === SNAPSHOT)
     return new CliError("not_found", NO_DATA, {
       status,
@@ -45,6 +47,19 @@ export const linkedinFailure = (
     })
   return undefined
 }
+
+export const NOT_ENABLED =
+  "LinkedIn took the token but refused its data: LinkedIn enables a new app's data some hours after you consent; " +
+  "try again in a few hours"
+
+/**
+ * For a snapshot read after memberAuthorizations took the same token: a 401 on the first page is not an expiry. A new
+ * app's data reads answer 401 for hours after the consent while memberAuthorizations already answers.
+ */
+export const syncFailure = (status: number, answer: unknown, operation: ManifestOperation): CliError | undefined =>
+  status === 401 && operation.id === SNAPSHOT
+    ? new CliError("provider_unavailable", NOT_ENABLED, { status, retryable: true, reason: "snapshot.not-enabled" })
+    : linkedinFailure(status, answer, operation)
 
 /**
  * A 401 while `session start` checks a token the owner just pasted is rarely an expiry: more often a token cut short,

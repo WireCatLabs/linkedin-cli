@@ -107,6 +107,61 @@ lnkd session list
 
 **Example:** `lnkd session list`, `lnkd session list --json`
 
+## `lnkd sync`
+
+copy LinkedIn's whole snapshot of your data into the local store, where wcat search finds it; a run stops before its deadline or --max-pages and the next one goes on from there
+
+**Changes something on this computer only.**
+
+```sh
+lnkd sync [options]
+```
+
+| Option | What it does |
+|---|---|
+| `--rescan` | start the snapshot over from its first page, dropping a round in progress. |
+| `--max-pages <pages>` | at most this many snapshot pages in this run. |
+
+**Returns:** linkedin sync — profile, account, state, progress, round, stopped, synced, receipt, and 1 more; every field: lnkd commands info sync
+
+**Example:** `lnkd personal sync`, `lnkd personal sync --max-pages 10 --json`, `lnkd personal sync --rescan`
+
+## `lnkd status`
+
+how far the sync is, in pages, and the last round that reached the store whole; reads only this computer
+
+```sh
+lnkd status
+```
+
+**Returns:** linkedin sync progress — job, profile, done, total, remaining, state, updated_at, cursor_age_ms, and 5 more; every field: lnkd commands info status
+
+**Example:** `lnkd personal status`, `lnkd personal status --json`
+
+## `lnkd account`
+
+this profile on this computer
+
+### `lnkd account remove`
+
+sign the profile out, then forget it on this computer: its settings, its saved sign-in and its files; --keep-data leaves its messages in the store, where search still finds them, --delete-data deletes them; asks first, or --yes
+
+**Changes something on this computer only.**
+
+```sh
+lnkd account remove [options]
+```
+
+| Option | What it does |
+|---|---|
+| `--keep-data` | leave what the store holds of this account, still searchable. |
+| `--delete-data` | delete what the store and the tool's own files hold of this account. |
+| `--dry-run` | list what it would remove and keep, and change nothing. |
+
+**Returns:** account removal — profile, data, dry_run, account, revoked, config_file, removed, kept; every field: lnkd commands info account remove
+
+**Example:** `lnkd personal account remove --keep-data --dry-run`, `lnkd personal account remove --delete-data --yes`
+
 ## `lnkd api`
 
 the raw LinkedIn API, one command per operation of LinkedIn's Member Data Portability pages; LinkedIn publishes no API description

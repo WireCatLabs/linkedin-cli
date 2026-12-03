@@ -1,8 +1,9 @@
 import { SNAPSHOT_DOMAINS } from "../linkedin/manifest.js"
 
-// A strict fake of LinkedIn's three DMA reads (research.md FIND-2971), from LinkedIn's pages and a third party's
-// findings until the owner's live capture corrects them. It refuses what LinkedIn refuses, so a name typed from memory
-// fails a test. Invented people at acme-test.org only (WC-TEST-8).
+// A strict fake of LinkedIn's three DMA reads, shaped after the owner's live capture of 2026-12-03 (paging, one domain
+// per page, the 404 end, the snapshot's 401 before LinkedIn enables the data) and LinkedIn's pages where the capture
+// saw nothing. It refuses what LinkedIn refuses, so a name typed from memory fails a test. Invented people at
+// acme-test.org only (WC-TEST-8).
 
 /** Spelled so gitleaks lets it through; never a real token. */
 export const FAKE_TOKEN = "wirecatfake0token42"
@@ -11,6 +12,10 @@ const HOST = "api.linkedin.com"
 const VERSION = "202312"
 
 type Row = Readonly<Record<string, string>>
+export interface SnapshotPage {
+  domain: string
+  rows: readonly Row[]
+}
 
 interface FakeCall {
   host: string
@@ -29,9 +34,24 @@ interface Answer {
 export interface FakeOptions {
   /** As for a token with no portability consent. */
   noMember?: boolean
+  /** The member memberAuthorizations names, as for a token of another member. */
+  member?: string
   failWith?: number
   /** `Retry-After` in seconds, once. */
   throttleOnce?: number
+  /** As in the first hours after a new app's consent: memberAuthorizations answers, the data reads answer 401. */
+  dataNotEnabled?: boolean
+  /**
+   * The snapshot's pages, in LinkedIn's order; `[]` answers the 404 at start=0. A list is a page of several elements,
+   * which LinkedIn's documentation allows though the capture saw one per page.
+   */
+  pages?: readonly (SnapshotPage | readonly SnapshotPage[])[]
+  /** `paging.total` other than the number of pages, as a snapshot that changes or ends early would answer. */
+  total?: number
+  /** Past the last page, 200 with no elements instead of LinkedIn's 404. */
+  emptyPastEnd?: boolean
+  /** From this page index on, the snapshot answers 401, as when the token expires partway. */
+  expiresAt?: number
 }
 
 const person = (first: string, last: string, slug: string) => ({
@@ -55,44 +75,97 @@ const message = (from: string, slug: string, content: string, date: string) => (
   SUBJECT: "",
   CONTENT: content,
   FOLDER: "INBOX",
+  ATTACHMENTS: "",
 })
 
-const DOMAINS: Readonly<Record<string, readonly (readonly Row[])[]>> = {
-  PROFILE: [
-    [
+const HELLO = message("Anna Testova", "acme-test-person-1", "Hello from the fake", "2026-01-03 10:00:00 UTC")
+
+/**
+ * As the capture: `login` first and in lower case, a domain the archive has no file for, INBOX over two pages with
+ * one row sent twice (LinkedIn's copy holds such pairs), PROFILE with every column of the capture.
+ */
+export const SNAPSHOT: readonly SnapshotPage[] = [
+  {
+    domain: "login",
+    rows: [
+      {
+        "Login Date": "2026-01-05 08:00:00 UTC",
+        "IP Address": "192.0.2.1",
+        "User Agent": "acme-test-browser",
+        "Login Type": "WEB",
+      },
+    ],
+  },
+  { domain: "SKILLS", rows: [{ Name: "Testing" }] },
+  {
+    domain: "PROFILE",
+    rows: [
       {
         "First Name": "Test",
         "Last Name": "Owner",
+        "Maiden Name": "",
+        Address: "",
+        "Birth Date": "",
         Headline: "Engineer at Acme Test",
+        Summary: "",
+        Industry: "",
         "Zip Code": "",
+        "Geo Location": "",
+        "Twitter Handles": "",
         Websites: "",
+        "Instant Messengers": "",
       },
     ],
-  ],
-  CONNECTIONS: [[person("Anna", "Testova", "acme-test-person-1"), person("Ben", "Sample", "acme-test-person-2")]],
-  INBOX: [
-    [message("Anna Testova", "acme-test-person-1", "Hello from the fake", "2026-01-03 10:00:00 UTC")],
-    [message("Ben Sample", "acme-test-person-2", "A job at Acme Test?", "2026-01-04 11:00:00 UTC")],
-  ],
-  INVITATIONS: [],
-}
+  },
+  {
+    domain: "INVITATIONS",
+    rows: [
+      {
+        From: "Cara Probe",
+        To: "Test Owner",
+        "Sent At": "01/04/26, 9:00 AM",
+        Message: "Let us connect",
+        Direction: "INCOMING",
+        inviterProfileUrl: "https://www.linkedin.com/in/acme-test-person-3",
+        inviteeProfileUrl: "https://www.linkedin.com/in/acme-test-owner",
+      },
+    ],
+  },
+  { domain: "INBOX", rows: [HELLO, HELLO] },
+  {
+    domain: "INBOX",
+    rows: [
+      message("Ben Sample", "acme-test-person-2", "A job at Acme Test?", "2026-01-04 11:00:00 UTC"),
+      {
+        ...message("Test Owner", "acme-test-owner", "Thanks, Anna", "2026-01-05 12:00:00 UTC"),
+        TO: "Anna Testova",
+        "RECIPIENT PROFILE URLS": "https://www.linkedin.com/in/acme-test-person-1",
+      },
+      HELLO,
+    ],
+  },
+  // As the capture's ENDORSEMENTS and RECOMMENDATIONS: a table the archive has no mapping for, over two pages.
+  { domain: "ENDORSEMENTS", rows: [{ "Skill Name": "Testing", "Endorser First Name": "Anna" }] },
+  { domain: "ENDORSEMENTS", rows: [{ "Skill Name": "Probing", "Endorser First Name": "Ben" }] },
+  {
+    domain: "CONNECTIONS",
+    rows: [person("Anna", "Testova", "acme-test-person-1"), person("Ben", "Sample", "acme-test-person-2")],
+  },
+]
 
 const KNOWN_DOMAINS = new Set<string>(SNAPSHOT_DOMAINS)
 
-// LinkedIn's page gives only the phrase "No data found for this memberId"; the whole body is assumed until the capture.
-const NO_DATA: Answer = { status: 404, body: { message: "No data found for this memberId.", status: 404 } }
-// Assumed until the live capture: that LinkedIn refuses an unknown parameter, path or method with 400, and the code.
+const NO_DATA: Answer = { status: 404, body: { code: "", message: "No data found for this memberId.", status: 404 } }
+const NOT_ENABLED: Answer = { status: 401, body: { message: "You are not authorized to call this API", status: 401 } }
+const EXPIRED: Answer = { status: 401, body: { code: "EXPIRED_ACCESS_TOKEN", message: "Expired token", status: 401 } }
+const isOne = (page: SnapshotPage | readonly SnapshotPage[]): page is SnapshotPage => !Array.isArray(page)
+// Assumed: the capture saw no 400, so its body and code are LinkedIn's usual error shape.
 const badRequest = (message: string): Answer => ({ status: 400, body: { code: "BAD_REQUEST", message, status: 400 } })
 
-const pagesOf = (domain: string | undefined) =>
-  domain === undefined
-    ? Object.entries(DOMAINS).flatMap(([name, pages]) => pages.map((rows) => ({ domain: name, rows })))
-    : (DOMAINS[domain] ?? []).map((rows) => ({ domain, rows }))
-
-// As LinkedIn's own sample next link: count=10&domain=PROFILE&q=criteria&start=1.
+// As the capture's next link: q=criteria&start=1&count=10; where `domain` goes in it is assumed.
 const pagingLinks = (start: number, domain: string | undefined, more: boolean) => {
   const href = (at: number) =>
-    `/rest/memberSnapshotData?count=10${domain === undefined ? "" : `&domain=${domain}`}&q=criteria&start=${at}`
+    `/rest/memberSnapshotData?q=criteria${domain === undefined ? "" : `&domain=${domain}`}&start=${at}&count=10`
   return [
     ...(start > 0 ? [{ type: "application/json", rel: "prev", href: href(start - 1) }] : []),
     ...(more ? [{ type: "application/json", rel: "next", href: href(start + 1) }] : []),
@@ -102,6 +175,7 @@ const pagingLinks = (start: number, domain: string | undefined, more: boolean) =
 export const fakeLinkedIn = (options: FakeOptions = {}) => {
   const calls: FakeCall[] = []
   const refusals: string[] = []
+  const snapshot = options.pages ?? SNAPSHOT
   let throttle = options.throttleOnce
 
   const unknownParameter = (query: Record<string, string>, allowed: readonly string[]) =>
@@ -121,7 +195,7 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
                 {
                   memberComplianceAuthorizationKey: {
                     developerApplication: "urn:li:developerApplication:424242",
-                    member: FAKE_MEMBER,
+                    member: options.member ?? FAKE_MEMBER,
                   },
                   regulatedAt: 1767225600000,
                   memberComplianceScopes: ["DMA"],
@@ -137,20 +211,23 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
       if (query.domain !== undefined && !KNOWN_DOMAINS.has(query.domain))
         return badRequest(`Invalid snapshot domain ${query.domain}`)
       if (query.start !== undefined && !/^\d+$/.test(query.start)) return badRequest("Invalid start")
+      if (options.dataNotEnabled) return NOT_ENABLED
       const start = Number(query.start ?? 0)
-      const pages = pagesOf(query.domain)
+      if (options.expiresAt !== undefined && start >= options.expiresAt) return EXPIRED
+      const pages: (readonly SnapshotPage[])[] =
+        query.domain === undefined
+          ? snapshot.map((page) => (isOne(page) ? [page] : page))
+          : snapshot
+              .flatMap((page) => (isOne(page) ? [page] : page))
+              .flatMap((one) => (one.domain === query.domain ? [[one]] : []))
       const page = pages[start]
-      if (!page) return NO_DATA
+      const total = options.total ?? pages.length
+      if (!page && !(options.emptyPastEnd && start >= pages.length)) return NO_DATA
       return {
         status: 200,
         body: {
-          paging: {
-            start,
-            count: 10,
-            links: pagingLinks(start, query.domain, start + 1 < pages.length),
-            total: pages.length,
-          },
-          elements: [{ snapshotDomain: page.domain, snapshotData: page.rows }],
+          paging: { start, count: 10, links: pagingLinks(start, query.domain, start + 1 < total), total },
+          elements: (page ?? []).map(({ domain, rows }) => ({ snapshotDomain: domain, snapshotData: rows })),
         },
       }
     },
@@ -162,14 +239,17 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
       if (!Number.isInteger(count) || count < 1 || count > 50)
         return badRequest("count must be between 1 and 50; 10 is recommended")
       if (query.startTime !== undefined && !/^\d+$/.test(query.startTime)) return badRequest("Invalid startTime")
-      return { status: 200, body: { paging: { start: 0, count, links: [] }, elements: [] } }
+      if (options.dataNotEnabled) return NOT_ENABLED
+      // The capture's total was 0 beside three elements: LinkedIn's total here counts nothing.
+      return { status: 200, body: { paging: { start: 0, count, links: [], total: 0 }, elements: [] } }
     },
   }
 
   const reply = (call: FakeCall): Answer => {
+    // Assumed: the capture saw no expired or wrong token, so this body is LinkedIn's usual error shape.
     if (call.headers.authorization !== `Bearer ${FAKE_TOKEN}`)
       return { status: 401, body: { code: "INVALID_ACCESS_TOKEN", message: "Invalid access token", status: 401 } }
-    // Documented for memberSnapshotData only; assumed for the other two reads until the capture.
+    // Documented for memberSnapshotData only; assumed for the other two reads: the capture always sent the header.
     if (call.headers["linkedin-version"] !== VERSION)
       return {
         status: 426,
@@ -178,7 +258,7 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
     if (throttle !== undefined) {
       const seconds = throttle
       throttle = undefined
-      // The 429 is documented; its body and code are assumed until the live capture.
+      // The 429 is documented; the capture saw none, so its body and code are assumed.
       return {
         status: 429,
         body: { code: "TOO_MANY_REQUESTS", message: "Too many requests", status: 429 },

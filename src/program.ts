@@ -19,8 +19,10 @@ import {
   upgradeCommand,
 } from "@wirecat/cli-core"
 import type { Command } from "commander"
+import { accountCommand } from "./commands/account.js"
 import { apiCommand } from "./commands/api.js"
 import { sessionCommand } from "./commands/session.js"
+import { statusCommand, syncCommand } from "./commands/sync.js"
 import { configuration } from "./config.js"
 import { IDENTITY, PACKAGE, SERVICE, SKILL } from "./identity.js"
 
@@ -53,6 +55,8 @@ const mcpCommand = () =>
 
 const FIRST_SCREEN: FirstScreen = {
   can: [
+    { command: "sync", does: "copy LinkedIn's whole snapshot of your data; searchable with wcat" },
+    { command: "status", does: "the last sync and its rows per domain" },
     { command: "api member-snapshot-data", does: "one page of one domain: --domain INBOX, CONNECTIONS, …" },
     { command: "api member-change-logs", does: "what changed in the last 28 days" },
     { command: "api member-authorizations", does: "whose token it is, and when they consented" },
@@ -71,6 +75,9 @@ export const definition = (): ProgramDefinition => ({
   commands: () => [
     commandsCommand(IDENTITY),
     sessionCommand(),
+    syncCommand(),
+    statusCommand(),
+    accountCommand(),
     apiCommand(),
     appDoctorCommand(IDENTITY, configuration, { packageName: PACKAGE }),
     skillCommand(IDENTITY, SKILL),

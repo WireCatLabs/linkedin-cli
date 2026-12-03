@@ -28,6 +28,8 @@ export const DESKTOP = {
   docs: "https://github.com/WireCatLabs/linkedin-cli#readme",
   hosts: ["api.linkedin.com"],
   tagline: "Your LinkedIn messages and contacts, read-only",
+  // Desktop takes 40 characters here.
+  syncs: "messages, contacts, invitations, profile",
   signIn: {
     gives:
       "Lets your agent read your own LinkedIn data through LinkedIn's official data portability API: messages, " +
