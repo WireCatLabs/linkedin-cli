@@ -120,14 +120,14 @@ Languages: en, ru, es.
   of a later page: the converter makes the person from the message itself. The whole-round import of the capture's
   sizes (about 4,900 records) took 3.5 s the first time and 0.6 s again on this machine.
 - **The round's guards.** A 404 at `start=0` is refused (`snapshot.empty`), never taken as an empty copy
-  (RISK-2350); the end before `total` pages is `snapshot.incomplete` and drops the round, since the docs allow
-  `total` to count too few, never too many; a 404 without LinkedIn's "No data found" fails the run and the next one
-  reads that page again; a 200 with no domain is `snapshot.incomplete`, never the end; a round past 400 pages is
-  `snapshot.incomplete`; a page whose `total` differs from the round's is taken as a new snapshot, and the round
-  starts over rather than mix two (a heuristic: `total` stayed 46 on all 46 pages of the capture); pages with no
-  rows at all are
-  `snapshot.empty`. A round is complete only when every page was stored and the import refused nothing; only then
-  is it saved as the last sync, the mark cli-core#3631's sweep of records gone from a whole snapshot will need.
+  (RISK-2350); a 404 without LinkedIn's "No data found" fails the run and the next one reads that page again; a 200
+  with no domain is `snapshot.incomplete`, never the end; a round past 400 pages is `snapshot.incomplete`; pages
+  with no rows at all are `snapshot.empty`. LinkedIn's end is taken even when it comes before `total`, and a page
+  whose `total` differs from the first page's does not stop the round: the docs give no rule for either, and failing
+  would stop every sync for good. Both make the round **unsteady** (`snapshot.unsteady` in the answer's issues):
+  its records are imported, but it is not complete. In the capture `total` stayed 46 on all 46 pages and the end
+  came at 46. A round is complete only when its paging was steady and the import refused nothing; only then is it
+  saved as the last sync, the mark cli-core#3631's sweep of records gone from a whole snapshot will need.
 - **A 401 on the first page after `memberAuthorizations` took the token is `snapshot.not-enabled`**, not
   `session.expired`: LinkedIn refuses a new app's data reads for hours after the consent (see
   [troubleshooting](../troubleshooting.md)), while `memberAuthorizations` answers at once. A 401 once a page of the
@@ -135,9 +135,9 @@ Languages: en, ru, es.
 - **Records gone from a newer snapshot stay in the store for now.** cli-core's records import has no "this is the
   whole list, mark the rest deleted" mode; lnkd does not write one of its own (WC-ARCH-5); it waits for
   cli-core#3631. `paging.total` cannot prove a round whole: LinkedIn's docs say it may count too few. Before that
-  sweep is turned on, a round must also prove it holds one snapshot: today a round restarts only when
-  `total` changes, so a snapshot LinkedIn rebuilds between two runs with the same page count is imported mixed with
-  the old one. Harmless while nothing is deleted; with the sweep it could delete rows that are in neither half.
+  sweep is turned on, a round must also prove it holds one snapshot: a snapshot LinkedIn rebuilds between two runs
+  with the same page count is imported mixed with the old one and still counts as steady. Harmless while nothing is
+  deleted; with the sweep it could delete rows that are in neither half.
 - **A large unmapped table is refused whole** (a cli-core bug, fixed in cli-core#3638, not yet released): the
   converter clips a document at 1,040,000 bytes,
   the store takes 1,000,000 characters. The sync answers `complete: false` with the refusal as an issue and does not

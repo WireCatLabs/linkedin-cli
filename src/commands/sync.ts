@@ -26,7 +26,7 @@ import { linkedinCall, REQUESTS } from "../linkedin/call.js"
 import { syncFailure } from "../linkedin/http.js"
 import { memberOf } from "../linkedin/member.js"
 import { PROVIDER } from "../provider.js"
-import { checkpointFor, lastRoundOf, lengthOf, roundOf, syncSnapshot } from "../sync.js"
+import { checkpointFor, lastRoundOf, lengthOf, roundOf, syncSnapshot, UNSTEADY } from "../sync.js"
 
 const COVERAGE =
   "LinkedIn's whole copy of your data as of the last sync: messages, connections, invitations and profile; " +
@@ -188,11 +188,23 @@ export const syncCommand = (): Command =>
             : stuck
               ? `this run read no page: raise --timeout or --max-pages, then run sync again; see progress: ${progressAt}`
               : `run sync again to continue; see progress: ${progressAt}`
-        const issues = (report.receipt?.errors ?? []).map((one) => ({
-          code: "validation_error" as const,
-          reason: one.code,
-          source: one.pointer || "/",
-        }))
+        const issues = [
+          ...(report.receipt?.errors ?? []).map((one) => ({
+            code: "validation_error" as const,
+            reason: one.code,
+            source: one.pointer || "/",
+          })),
+          ...(report.unsteady
+            ? [
+                {
+                  code: "provider_error" as const,
+                  reason: "snapshot.unsteady",
+                  source: "/paging/total",
+                  message: UNSTEADY,
+                },
+              ]
+            : []),
+        ]
         const { receipt, ...rest } = report
         const item = {
           profile,

@@ -24,11 +24,6 @@ export const tokenExpired = (status = 401) =>
     reason: "session.expired",
   })
 
-/**
- * LinkedIn's refusals that mean more than their status. 401: the token expired (no refresh token exists) or was
- * revoked. 404 "No data found for this memberId" on a snapshot page: the pages ended. 426: the version
- * header is one LinkedIn no longer serves, which only a new lnkd fixes.
- */
 const endOfPages = (answer: unknown) =>
   typeof answer === "object" &&
   answer !== null &&
@@ -36,6 +31,11 @@ const endOfPages = (answer: unknown) =>
   typeof answer.message === "string" &&
   answer.message.startsWith("No data found")
 
+/**
+ * LinkedIn's refusals that mean more than their status. 401: the token expired (no refresh token exists) or was
+ * revoked. 404 "No data found for this memberId" on a snapshot page: the pages ended. 426: the version
+ * header is one LinkedIn no longer serves, which only a new lnkd fixes.
+ */
 export const linkedinFailure = (
   status: number,
   answer: unknown,

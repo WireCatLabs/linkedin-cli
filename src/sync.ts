@@ -32,8 +32,10 @@ const EMPTY =
   "LinkedIn answered no snapshot page at all, which is not a member's whole copy; nothing was changed. Try again later"
 const NO_ROWS = "LinkedIn's snapshot has pages but no rows, which is not a member's whole copy; nothing was changed"
 const INCOMPLETE =
-  "LinkedIn's snapshot ended before the number of pages it announced, so the copy is not whole; nothing was changed " +
-  "and the next run starts the round over"
+  "LinkedIn's snapshot lost pages this sync had stored, so the copy is not whole; nothing was changed and the next " +
+  "run starts the round over"
+/** Why a round imported in full still cannot count as LinkedIn's whole copy. */
+export const UNSTEADY = "LinkedIn's page count changed during the round or did not match where the pages ended"
 const ENDLESS =
   `LinkedIn's snapshot went on past ${MAX_PAGES} pages without its end, so the copy is not whole; nothing was ` +
   "changed and the next run starts the round over"
@@ -41,16 +43,20 @@ const BLANK_PAGE =
   "LinkedIn answered a snapshot page with no domain in it instead of its end, so the copy is not whole; nothing was " +
   "changed and the next run starts the round over"
 
-/** Where a round stands: the next page to read, the round's length, and when its first page was read. */
+/**
+ * Where a round stands: the next page to read, the `total` its first page announced, when that page was read, and
+ * whether a later page announced another `total`.
+ */
 const CURSOR = v.strictObject({
   start: v.pipe(v.number(), v.integer(), v.minValue(0)),
   total: v.pipe(v.number(), v.integer(), v.minValue(1)),
   round: v.string(),
+  unsteady: v.optional(v.literal(true)),
 })
 type Cursor = v.InferOutput<typeof CURSOR>
 
-/** The round's length as far as it is known: LinkedIn's `total`, or the pages read when it gave more. */
-export const lengthOf = ({ start, total }: Cursor) => Math.max(start, total)
+/** The round's length for progress, or none once the pages outrun what LinkedIn announced (WC-LIFE-14). */
+export const lengthOf = ({ start, total }: Cursor) => (start < total ? total : undefined)
 
 const SYNCED = v.object({
   at: v.string(),
@@ -93,8 +99,9 @@ export interface SyncReport {
   /** The finished round, written into the store as records. */
   synced?: Synced
   receipt?: IngestReceipt & { export: ImportIssue[] }
-  /** A finished round that is not a whole copy in the store: rows were refused. */
+  /** A finished round that is not a whole copy in the store: rows were refused, or the paging was `unsteady`. */
   complete: boolean
+  unsteady?: boolean
 }
 
 export interface SyncOptions {
@@ -132,7 +139,7 @@ export const syncSnapshot = async ({
     parsed(v.pipe(v.number(), v.integer(), v.minValue(0)), (await store.sync.syncState(key, STAGED_COUNT))?.value) ?? 0
   const drop = async (cursor: Cursor | undefined) => {
     clearCheckpoint(checkpoint)
-    const count = Math.max(cursor?.start ?? 0, cursor?.total ?? 0, await stagedCount())
+    const count = Math.max(cursor?.total ?? 0, await stagedCount())
     for (let start = 0; start < count; start++) await store.sync.clearSyncState(key, STAGED(start))
     await store.sync.clearSyncState(key, STAGED_COUNT)
   }
@@ -152,7 +159,6 @@ export const syncSnapshot = async ({
       }
 
   let requests = 0
-  let restarted = false
   const stop = () => {
     const taken = budget.take()
     return taken === "deadline" && budget.first?.() ? null : taken
@@ -160,7 +166,7 @@ export const syncSnapshot = async ({
   const partial = (stopped: BudgetStop): SyncReport => ({
     state: "partial",
     stopped,
-    progress: { done: cursor?.start ?? 0, total: cursor ? lengthOf(cursor) : null, requests },
+    progress: { done: cursor?.start ?? 0, total: (cursor && lengthOf(cursor)) ?? null, requests },
     round: cursor?.round ?? null,
     complete: false,
   })
@@ -171,7 +177,6 @@ export const syncSnapshot = async ({
 
   for (;;) {
     const start = cursor?.start ?? 0
-    if (start >= MAX_PAGES) throw await incomplete(ENDLESS)
     const stopped = stop()
     if (stopped) return partial(stopped)
     requests++
@@ -184,25 +189,24 @@ export const syncSnapshot = async ({
       throw error
     }
     if (page === undefined) {
-      if (start === 0) throw new CliError("provider_error", EMPTY, { reason: "snapshot.empty", retryable: true })
-      // Fewer pages than announced is never taken as the end: LinkedIn's docs allow only more.
-      if (cursor === undefined || start < cursor.total) throw await incomplete(INCOMPLETE)
+      if (cursor === undefined)
+        throw new CliError("provider_error", EMPTY, { reason: "snapshot.empty", retryable: true })
+      // LinkedIn's docs make its "No data found" the end and `total` a count that "may not fully reflect" the pages,
+      // so an end before `total` is taken, but the round may not pass for the whole copy a sweep could trust.
+      if (start < cursor.total) cursor = { ...cursor, unsteady: true }
       break
     }
     if (page.domains.length === 0) throw await incomplete(BLANK_PAGE)
-    if (cursor !== undefined && page.total !== cursor.total) {
-      // A heuristic, not LinkedIn's word: `total` stayed 46 on every page of the owner's capture, so a change is taken
-      // as a new snapshot whose pages are not the ones the round holds.
-      await drop(cursor)
-      cursor = undefined
-      if (restarted) throw await incomplete(INCOMPLETE)
-      restarted = true
-      continue
-    }
-    const round = cursor?.round ?? now().toISOString()
+    if (start === MAX_PAGES) throw await incomplete(ENDLESS)
+    const unsteady = cursor?.unsteady || (cursor !== undefined && page.total !== cursor.total)
     if (start + 1 > (await stagedCount())) await store.sync.setSyncState(key, STAGED_COUNT, String(start + 1))
     await store.sync.setSyncState(key, STAGED(start), JSON.stringify(page.domains))
-    cursor = { start: start + 1, total: page.total, round }
+    cursor = {
+      start: start + 1,
+      total: cursor?.total ?? page.total,
+      round: cursor?.round ?? now().toISOString(),
+      ...(unsteady ? { unsteady: true as const } : {}),
+    }
     saveCheckpoint(checkpoint, { cursor, done: cursor.start, total: lengthOf(cursor) }, now())
   }
 
@@ -225,7 +229,8 @@ export const syncSnapshot = async ({
     batchId: `${IDENTITY.command}-snapshot-${cursor.round}`,
   })
   const synced: Synced = { at: now().toISOString(), round: cursor.round, pages: cursor.start, domains }
-  const complete = receipt.refused === 0
+  const unsteady = cursor.unsteady === true
+  const complete = receipt.refused === 0 && !unsteady
   if (complete) await store.sync.setSyncState(key, LAST_ROUND, JSON.stringify(synced))
   const total = cursor.start
   await drop(cursor)
@@ -236,5 +241,6 @@ export const syncSnapshot = async ({
     synced,
     receipt,
     complete,
+    ...(unsteady ? { unsteady } : {}),
   }
 }
