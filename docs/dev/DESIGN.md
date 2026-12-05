@@ -123,7 +123,7 @@ Languages: en, ru, es.
   twice and miss another. Any difference drops the round and starts it over from page 0 in the same run, and the
   answer says `restarted: true`. The check rides on the first page's budget, so `--max-pages 1` still moves on.
   Rows are compared with their keys sorted, so only a change in what LinkedIn holds counts. The checkpoint counts
-  restarts in a row; from the second the answer adds `snapshot.restarting`, which says to run one long sync.
+  restarts since a round last finished; from the second a partial answer adds `snapshot.restarting`, which says to run one long sync.
 - **Why not import page by page.** Tried on 2026-12-03 with the converter of cli-core 3.11.0: it finds the owner
   from PROFILE and INVITATIONS beside INBOX (pages 15, 26 and 28–30 of the capture), so page by page the owner's
   own messages became incoming and the owner a person; a table over two pages (ENDORSEMENTS, RECOMMENDATIONS in the

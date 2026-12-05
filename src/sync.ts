@@ -42,7 +42,7 @@ const INCOMPLETE =
 export const UNSTEADY = "LinkedIn's page count changed during the round or did not match where the pages ended"
 /** Why a run that read no page gives no step to repeat it. */
 export const NO_PROGRESS = "the run ended before it could read a page. Give sync more time with --timeout"
-/** After this many restarts in a row, a round needs one run long enough to end before LinkedIn changes it again. */
+/** After this many restarts of one round, it needs one run long enough to end before LinkedIn changes it again. */
 export const RESTARTS = 2
 export const RESTARTING =
   "LinkedIn rebuilt its snapshot between runs again, so the round started over. Run one sync with a long --timeout " +
@@ -57,7 +57,8 @@ const BLANK_PAGE =
 /**
  * Where a round stands: the member it reads, the next page to read, the `total` its first page announced, when that
  * page was read, whether a later page announced another `total`, and how many rounds before it LinkedIn's changes
- * cut short in a row.
+ * cut short since a round last finished. A run that fails right after a restart loses the count, which only delays
+ * the advice.
  */
 const CURSOR = v.strictObject({
   account: v.string(),
@@ -150,11 +151,11 @@ export interface SyncReport {
   unsteady: boolean
   /** LinkedIn rebuilt its snapshot since the last run: the staged round was dropped and read again from page 0. */
   restarted: boolean
-  /** Rounds LinkedIn's changes cut short in a row, this one's included. */
+  /** Rounds LinkedIn's changes cut short since a round last finished. */
   restarts: number
   /**
    * A partial run: `continue` when the same command again goes on, `stuck` when the run had no time for a page;
-   * `null` once complete or when the run was cancelled.
+   * `null` once complete or when a cancelled run read no page.
    */
   next: "continue" | "stuck" | null
 }

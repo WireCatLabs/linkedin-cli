@@ -10,8 +10,8 @@
 
 - **A sync resumed after LinkedIn rebuilt its snapshot no longer keeps a row twice and misses another.** A resumed
   round first reads its last page again. When LinkedIn's pages moved, the round starts over from the first page in
-  the same run, and the answer says `restarted: true`. When that happens twice in a row, the answer adds the issue
-  `snapshot.restarting` and says how to get a round through.
+  the same run, and the answer says `restarted: true`. When that happens twice before a round ends, the answer
+  adds the issue `snapshot.restarting` and says how to get a round through.
 - **The snapshot's raw pages no longer wait in the shared WireCat store.** While a round runs they wait in the
   profile's own state folder, readable by you only, and `account remove` deletes them with `--delete-data` and with
   `--keep-data`. Pages an earlier version kept in the store are deleted at the next sync. A profile that signs in as

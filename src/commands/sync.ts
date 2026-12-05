@@ -142,7 +142,7 @@ const issuesOf = (report: SyncReport) => [
   ...(report.next === "stuck"
     ? [{ code: "timeout" as const, reason: "sync.no-progress", source: "/progress", message: NO_PROGRESS }]
     : []),
-  ...(report.restarted && report.restarts >= RESTARTS
+  ...(report.state === "partial" && report.restarted && report.restarts >= RESTARTS
     ? [{ code: "provider_error" as const, reason: "snapshot.restarting", source: "/restarted", message: RESTARTING }]
     : []),
 ]
