@@ -22,6 +22,10 @@
   <a href="https://github.com/WireCatLabs/linkedin-cli/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0"></a>
 </p>
 
+**Beta.** LinkedIn support is new. Reading and syncing your data, text posts and video posts are tried on a real
+account. Link and photo posts follow LinkedIn's docs and are not tried yet. Command names, settings and what a sync
+copies may still change.
+
 - **Your LinkedIn inbox where your agent can read it.** `sync` copies your messages, connections, invitations and
   profile to your computer, and WireCat's search finds them next to your mail and chats.
 - **The official API, with your own app.** No browser session and no scraping. You create a LinkedIn app
@@ -72,9 +76,6 @@ lnkd personal sync               # copies your LinkedIn snapshot into the local 
 lnkd personal status             # how far the copy is, without calling LinkedIn
 lnkd personal chats list         # your conversations, from the copy on this computer
 ```
-
-Until the first release is on npm, build it from source: clone this repository, run `pnpm install` and `pnpm build`,
-then `node dist/bin/lnkd.js doctor`.
 
 `personal` is a profile, a name you choose for one LinkedIn account. It is the first word of every command that uses
 an account, and none is ever assumed. You need Node.js 22.16 or a later 22.x, or 24 or later. `lnkd doctor` needs no
@@ -276,8 +277,8 @@ More: [troubleshooting](https://github.com/WireCatLabs/linkedin-cli/blob/main/do
 pnpm install && pnpm test
 ```
 
-Started from [cli-template](https://github.com/WireCatLabs/cli-template). Tests run against a strict fake of
-LinkedIn's three reads, never LinkedIn itself. The design is in
+Started from [cli-template](https://github.com/WireCatLabs/cli-template). Tests run against strict fakes of
+LinkedIn's three reads and of its posting calls, never LinkedIn itself. The design is in
 [docs/dev/DESIGN.md](https://github.com/WireCatLabs/linkedin-cli/blob/main/docs/dev/DESIGN.md), and the working rules
 are in [AGENTS.md](https://github.com/WireCatLabs/linkedin-cli/blob/main/AGENTS.md). Published as
 [@wirecat/linkedin-cli](https://www.npmjs.com/package/@wirecat/linkedin-cli).
