@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import { CliError, isCliError, singleLine } from "@wirecat/cli-base"
+import { CliError, isCliError, realSleep, type SleepLike, singleLine } from "@wirecat/cli-base"
 import type { FetchLike } from "@wirecat/cli-base/http"
 import type { ContentDraft, ContentPost, ContentPublisher } from "@wirecat/cli-core"
 import { checkImage, checkVideo, partOf } from "./media.js"
@@ -17,8 +17,8 @@ const API = "https://api.linkedin.com"
 export const POSTS_VERSION = "202611"
 
 /**
- * Where LinkedIn's upload URLs point: www.linkedin.com in the Videos API's samples and in the owner's live image upload
- * (FIND-2997). An upload URL on any other host is refused before a byte or the token leaves.
+ * Where LinkedIn's upload URLs point: www.linkedin.com in the owner's live image upload (FIND-2997) and video upload
+ * (FIND-3004). An upload URL on any other host is refused before a byte or the token leaves.
  */
 export const UPLOAD_HOSTS: readonly string[] = ["www.linkedin.com"]
 
@@ -35,8 +35,7 @@ const VISIBILITY: Readonly<Record<string, string>> = { connections: "CONNECTIONS
 export const littleText = (text: string): string => text.replace(/[|{}@[\]()<>#\\*_~]/g, (one) => `\\${one}`)
 
 const NEW_TOKEN =
-  "make a new token in LinkedIn's OAuth Token Generator for your posting app (scopes openid profile " +
-  "w_member_social) and run session start again"
+  "make a new token in LinkedIn's OAuth Token Generator for your posting app (scopes openid profile w_member_social)"
 
 const readJson = async (response: Response): Promise<unknown> => {
   const text = await response.text()
@@ -72,12 +71,13 @@ export const postingFailure = async (response: Response, what: string): Promise<
     return new CliError("authentication_error", `LinkedIn refused the token: it expired or was revoked; ${NEW_TOKEN}`, {
       status,
       reason: "session.expired",
+      check: "session.start",
     })
   if (status === 403)
     return new CliError(
       "permission_error",
       `LinkedIn refused ${what}${text}. The token needs the scope w_member_social of Share on LinkedIn; ${NEW_TOKEN}`,
-      { status, reason: "posts.access-denied" },
+      { status, reason: "posts.access-denied", check: "session.start" },
     )
   if (status === 426)
     return new CliError("provider_error", `LinkedIn no longer serves API version ${POSTS_VERSION}; update lnkd`, {
@@ -160,7 +160,15 @@ export interface LinkedinPublisherOptions {
   token: () => string
   author: string
   now?: () => number
+  sleep?: SleepLike
+  /** Ends the wait for a video when the run stops, so no status read outlives it. */
+  signal?: AbortSignal
 }
+
+const VIDEO_WAIT_MS = 5000
+/** How long a video may take after its finalize: about 10 s live (FIND-3004), so two minutes leaves room. */
+const VIDEO_WAIT_TOTAL_MS = 120_000
+const VIDEO_READS = VIDEO_WAIT_TOTAL_MS / VIDEO_WAIT_MS + 1
 
 /**
  * Share on LinkedIn as cli-core's write-only channel: a post goes out on create, is deleted for good, and is never
@@ -171,6 +179,8 @@ export const linkedinPublisher = ({
   token,
   author,
   now = Date.now,
+  sleep = realSleep,
+  signal,
 }: LinkedinPublisherOptions): ContentPublisher => {
   const post = async (path: string, body: unknown, what: string) => {
     const response = await fetch(`${API}${path}`, {
@@ -205,8 +215,40 @@ export const linkedinPublisher = ({
     return value.image
   }
 
+  // Live, the video was AVAILABLE about 10 s after the finalize, and the post sent then took it (FIND-3004). A post sent
+  // earlier may be refused, and a second try uploads the whole video again, so the status is read first.
+  const waitForVideo = async (video: string): Promise<void> => {
+    for (let read = 1; ; read += 1) {
+      signal?.throwIfAborted()
+      const response = await fetch(`${API}/rest/videos/${encodeURIComponent(video)}`, {
+        headers: headersFor(token()),
+        ...(signal ? { signal } : {}),
+      })
+      // A token that may not read it: the post goes out as before, and LinkedIn's own refusal still applies.
+      if (response.status === 403) return
+      if (!response.ok) throw await postingFailure(response, "the video's status")
+      const { status } = recordOf(await readJson(response))
+      if (typeof status !== "string") throw unreadable("the video's status")
+      if (status === "AVAILABLE") return
+      if (status === "PROCESSING_FAILED")
+        throw new CliError("validation_error", "LinkedIn could not process the video; nothing was posted", {
+          reason: "posts.video-failed",
+          sent: false,
+        })
+      if (read >= VIDEO_READS)
+        throw new CliError(
+          "provider_error",
+          "LinkedIn was still processing the video after two minutes; nothing was posted. Running the command " +
+            "again uploads the video again",
+          { reason: "posts.video-processing", sent: false, retryable: true },
+        )
+      await sleep(VIDEO_WAIT_MS, signal)
+    }
+  }
+
   // https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api: initialize, one PUT
-  // per part with the bytes the part names, finalize with each part's ETag in part order. Not yet tried live.
+  // per part with the bytes the part names, finalize with each part's ETag in part order, then wait until LinkedIn has
+  // processed it. The owner's live run took each step (FIND-3004).
   const uploadVideo = async (path: string): Promise<string> => {
     const { size } = checkVideo(path)
     const answer = recordOf(
@@ -236,7 +278,7 @@ export const linkedinPublisher = ({
     })
     const etags: string[] = []
     for (const part of parts) {
-      // The documented sample sends no token to the upload address, so none is sent.
+      // Live, the upload address took each part without the token (FIND-3004), so none is sent.
       const put = await fetch(part.url, {
         method: "PUT",
         headers: { "content-type": "application/octet-stream" },
@@ -258,6 +300,7 @@ export const linkedinPublisher = ({
       },
       "the video's last step",
     )
+    await waitForVideo(value.video)
     return value.video
   }
 
@@ -279,9 +322,9 @@ export const linkedinPublisher = ({
       // LinkedIn reads no page for a link's card (posts-api: "does not support URL scraping"): the card has the title
       // lnkd sends, or none.
       if (draft.link && !draft.link.title)
-        throw new CliError("validation_error", "a link's card shows only what is sent: add --title", {
+        throw new CliError("validation_error", "a link's card shows only what is sent: add its title", {
           reason: "content.attachment",
-          param: "--title",
+          option: "title",
         })
       if (draft.media?.kind === "image") checkImage(draft.media.path)
       if (draft.media?.kind === "video") checkVideo(draft.media.path)
@@ -295,9 +338,9 @@ export const linkedinPublisher = ({
     async publish(draft) {
       const visibility = VISIBILITY[draft.visibility ?? ""]
       if (!visibility)
-        throw new CliError("validation_error", "--visibility is connections or public", {
+        throw new CliError("validation_error", "the audience is connections or public", {
           reason: "content.visibility",
-          param: "--visibility",
+          option: "visibility",
           sent: false,
         })
       if (draft.media && !draft.media.externalId)
@@ -319,8 +362,8 @@ export const linkedinPublisher = ({
           "the post",
         )
       } catch (error) {
-        // Not tried live: the Videos API lists these codes, and a post sent before LinkedIn finished the video may get
-        // them. Nothing was posted, so the owner may simply try again.
+        // Not seen live, where the post waited for AVAILABLE: the Videos API lists these codes for a video LinkedIn has
+        // not finished, which a token that cannot read the status may still meet. Nothing was posted.
         const code = isCliError(error) ? error.details.linkedin_code : undefined
         if (isCliError(error) && typeof code === "string" && code.startsWith("MEDIA_ASSET_"))
           throw new CliError(
@@ -335,7 +378,7 @@ export const linkedinPublisher = ({
       if (!id)
         throw new CliError(
           "outcome_unknown",
-          "LinkedIn took the post but named no id for it, so posts delete cannot find it here",
+          "LinkedIn took the post but named no id for it, so lnkd cannot delete it",
           { status: response.status },
         )
       const at = now()

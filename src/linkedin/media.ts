@@ -18,8 +18,8 @@ export const VIDEO_LIMITS = {
   longest: 30 * 60,
 }
 
-const refuse = (message: string, param: string) =>
-  new CliError("validation_error", message, { reason: "content.attachment", param, sent: false })
+const refuse = (message: string, option: string) =>
+  new CliError("validation_error", message, { reason: "content.attachment", option, sent: false })
 
 const withFile = <T>(path: string, read: (fd: number, size: number) => T): T => {
   const fd = openSync(path, "r")
@@ -40,7 +40,7 @@ const bytesAt = (fd: number, at: number, length: number): Buffer => {
 export const checkImage = (path: string): void => {
   const head = withFile(path, (fd) => bytesAt(fd, 0, 8))
   if (!IMAGE_TYPES.some(([, magic]) => magic.every((byte, at) => head[at] === byte)))
-    throw refuse(`LinkedIn takes a JPG, GIF or PNG image; ${path} is none of them`, "--photo")
+    throw refuse(`LinkedIn takes a JPG, GIF or PNG image; ${path} is none of them`, "photo")
 }
 
 interface Box {
@@ -95,16 +95,15 @@ export const checkVideo = (path: string): { size: number } =>
     const brand = first?.type === "ftyp" ? bytesAt(fd, first.body, 4).toString("latin1") : undefined
     // QuickTime files carry an ftyp box too, with the brand "qt  ".
     if (brand === undefined || brand === "qt  ")
-      throw refuse(`LinkedIn takes an MP4 video; ${path} is not one`, "--video")
+      throw refuse(`LinkedIn takes an MP4 video; ${path} is not one`, "video")
     if (size < VIDEO_LIMITS.smallest || size > VIDEO_LIMITS.largest)
-      throw refuse(`LinkedIn takes a video from 75 KB to 500 MB; ${path} is ${size} bytes`, "--video")
+      throw refuse(`LinkedIn takes a video from 75 KB to 500 MB; ${path} is ${size} bytes`, "video")
     const seconds = durationOf(fd, size)
-    if (seconds === undefined)
-      throw refuse(`${path} names no length (no mvhd box), so it is not a whole MP4`, "--video")
+    if (seconds === undefined) throw refuse(`${path} names no length (no mvhd box), so it is not a whole MP4`, "video")
     if (seconds < VIDEO_LIMITS.shortest || seconds > VIDEO_LIMITS.longest)
       throw refuse(
         `LinkedIn takes a video from 3 seconds to 30 minutes; ${path} runs ${Math.round(seconds)} seconds`,
-        "--video",
+        "video",
       )
     return { size }
   })

@@ -20,17 +20,9 @@ import { IDENTITY } from "../identity.js"
 import { linkedinCall, REQUESTS } from "../linkedin/call.js"
 import { syncFailure } from "../linkedin/http.js"
 import { PROVIDER } from "../provider.js"
-import {
-  checkpointFor,
-  HELD,
-  NO_PROGRESS,
-  RESTARTING,
-  RESTARTS,
-  SYNCED,
-  type SyncReport,
-  syncProfile,
-  UNSTEADY,
-} from "../sync.js"
+import { checkpointFor, HELD, RESTARTS, SYNCED, type SyncReport, syncProfile, UNSTEADY } from "../sync.js"
+import { tracked } from "./tracked.js"
+import { worded } from "./words.js"
 
 const count = v.pipe(v.number(), v.integer(), v.minValue(0))
 const text = v.string()
@@ -107,15 +99,16 @@ const LINKEDIN_SYNC = v.strictObject({
 })
 
 export const withStore = async <T>(
-  env: NodeJS.ProcessEnv,
+  { env, track }: { env: NodeJS.ProcessEnv; track: Parameters<typeof tracked>[1] },
   readOnly: boolean,
   work: (store: MessageStore) => Promise<T>,
 ) => {
   const store = await openAppStore(env, { app: IDENTITY, provider: PROVIDER, readOnly })
+  const close = tracked(store, track)
   try {
     return await work(store)
   } finally {
-    await store.close()
+    await close()
   }
 }
 
@@ -201,6 +194,12 @@ const issuesOf = (report: SyncReport) => [
     : []),
 ]
 
+const NO_PROGRESS = "the run ended before it could read a page. Give sync more time with --timeout"
+
+const RESTARTING =
+  "LinkedIn rebuilt its snapshot between runs again, so the round started over. Run one sync with a long --timeout " +
+  "and no --max-pages, so a round can end before the snapshot changes"
+
 const STUCK =
   "more than 50 changelog events share one instant, so the changelog cannot page through them; the next read starts " +
   "after that instant, and the messages it skipped come with the next snapshot round"
@@ -242,11 +241,12 @@ export const syncCommand = (): Command =>
       positiveCount("--allow-deletions"),
     )
     .action(async function (this: Command, opts: { rescan?: boolean; maxPages?: number; allowDeletions?: number }) {
-      const { env, profile, run, environment } = contextOf(this)
+      const context = contextOf(this)
+      const { env, profile, run, environment } = context
       const answer = await run(async () => {
         const token = tokenOf(this)
         const account = accountOf(profile, env)
-        const report = await withStore(env, false, (store) =>
+        const report = await withStore(context, false, (store) =>
           syncProfile({
             call: linkedinCall({ fetch: REQUESTS.fetch(this), token: () => token, failure: syncFailure }),
             store,
@@ -257,6 +257,8 @@ export const syncCommand = (): Command =>
             ...(opts.rescan ? { rescan: true } : {}),
             ...(opts.allowDeletions === undefined ? {} : { allowDeletions: opts.allowDeletions }),
             ...(environment.now ? { now: environment.now } : {}),
+          }).catch((error: unknown) => {
+            throw worded(error, profile)
           }),
         )
         // The same command again, never --rescan: that would drop the round this run leaves in progress.

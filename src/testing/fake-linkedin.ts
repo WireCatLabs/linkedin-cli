@@ -62,8 +62,17 @@ export interface FakeOptions {
   expiresAt?: number
   /** The host of the upload addresses the image and video uploads answer, as a LinkedIn that moved them would. */
   uploadHost?: string
-  /** A post that carries a video answers this, as a video LinkedIn has not finished processing may (not tried live). */
+  /**
+   * A post that carries a video answers this, as a video LinkedIn has not finished processing may: not tried live, where
+   * lnkd's wait for AVAILABLE came first, but a token that may not read the status still posts at once.
+   */
   videoNotReady?: boolean
+  /** A video's status reads PROCESSING this many times before it is AVAILABLE. */
+  videoProcessing?: number
+  /** A video's processing ends PROCESSING_FAILED instead of AVAILABLE. */
+  videoFails?: boolean
+  /** A video's status read answers 403, as for a token that may not read it. */
+  videoStatusDenied?: boolean
   /** The changelog's events, in any order: answered in `processedAt` order from `startTime` on, inclusive. */
   changes?: readonly ChangeEvent[]
   /** The changelog alone answers this status, as when LinkedIn throttles it or has not enabled it yet. */
@@ -351,6 +360,9 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
     author: FAKE_AUTHOR,
     ...(options.uploadHost ? { uploadHost: options.uploadHost } : {}),
     ...(options.videoNotReady ? { videoNotReady: true } : {}),
+    ...(options.videoProcessing ? { videoProcessing: options.videoProcessing } : {}),
+    ...(options.videoFails ? { videoFails: true } : {}),
+    ...(options.videoStatusDenied ? { videoStatusDenied: true } : {}),
   })
   let failNext: number | undefined
   let loseNext = false

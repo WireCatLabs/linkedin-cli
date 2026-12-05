@@ -29,6 +29,8 @@ const OWN: [reason: string, code: string, message: string][] = [
   ["posts.refused", "validation_error", "LinkedIn refused the post, the file or the delete; nothing was posted"],
   ["posts.unreadable", "invalid_response", "LinkedIn's answer to a posting request is not the documented shape"],
   ["posts.upload-host", "invalid_response", "LinkedIn answered an upload address on a host lnkd does not send to"],
+  ["posts.video-failed", "validation_error", "LinkedIn could not process the video; nothing was posted"],
+  ["posts.video-processing", "provider_error", "LinkedIn was still processing the video; nothing was posted"],
 ]
 
 export const REASONS = defineReasons(

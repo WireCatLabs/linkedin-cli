@@ -1,7 +1,8 @@
 import type { FakeCall } from "./fake-linkedin.js"
 
 // The posting side of the fake: /v2/userinfo, /rest/posts, /rest/images, /rest/videos and the upload host. Each refusal
-// names its source: LinkedIn's page, or the owner's live test of 2026-12-04 (FIND-2997, FIND-2998, FIND-2999).
+// names its source: LinkedIn's page, or the owner's live tests of 2026-12-04 (FIND-2997, FIND-2998, FIND-2999) and
+// 2026-12-05 (FIND-3004, a video post).
 
 export interface Answer {
   status: number
@@ -32,14 +33,34 @@ export interface FakePostingOptions {
   author: string
   uploadHost?: string
   videoNotReady?: boolean
+  videoProcessing?: number
+  videoFails?: boolean
+  videoStatusDenied?: boolean
 }
 
-export const fakePosting = ({ author, uploadHost = "www.linkedin.com", videoNotReady }: FakePostingOptions) => {
+export const fakePosting = ({
+  author,
+  uploadHost = "www.linkedin.com",
+  videoNotReady,
+  videoProcessing = 0,
+  videoFails,
+  videoStatusDenied,
+}: FakePostingOptions) => {
   /** The posts out on the fake LinkedIn now, by URN, as their bodies were sent. */
   const posts = new Map<string, Record<string, unknown>>()
   const images = new Map<string, { uploaded: boolean }>()
-  const videos = new Map<string, { parts: { first: number; last: number; etag?: string }[]; finalized: boolean }>()
+  const videos = new Map<
+    string,
+    { parts: { first: number; last: number; etag?: string }[]; finalized: boolean; reads: number }
+  >()
   let made = 0
+
+  // https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api: the statuses.
+  const videoStatus = (video: { finalized: boolean; reads: number }) => {
+    if (!video.finalized) return "WAITING_UPLOAD"
+    if (video.reads <= videoProcessing) return "PROCESSING"
+    return videoFails ? "PROCESSING_FAILED" : "AVAILABLE"
+  }
 
   const next = () => {
     made += 1
@@ -63,11 +84,13 @@ export const fakePosting = ({ author, uploadHost = "www.linkedin.com", videoNotR
         if (!image && !video) return error(400, "INVALID_URN_ID", `Unknown media ${media.id}`)
         // Assumed, as for a video: images-api names a WAITING_UPLOAD status for an image whose bytes never came.
         if (image && !image.uploaded) return error(400, "MEDIA_ASSET_WAITING_UPLOAD", "The image is not uploaded")
-        // The Videos API's own error table; that a post answers it is not tried live (plan V7).
+        // The Videos API's own error table; live, the post was sent only once the video was AVAILABLE (FIND-3004).
         if (video && (!video.finalized || videoNotReady))
           return error(400, "MEDIA_ASSET_WAITING_UPLOAD", "The video is not ready")
       }
-      const urn = `urn:li:share:${7000 + next()}`
+      // Live: a text post's id is a share (FIND-2998), a video post's a ugcPost (FIND-3004); a photo post was not
+      // tried, so it is assumed to be a share.
+      const urn = `urn:li:${videos.has(String(media.id)) ? "ugcPost" : "share"}:${7000 + next()}`
       posts.set(urn, body)
       // Live: 201, the id in x-restli-id, no body (FIND-2998).
       return { status: 201, body: "", headers: { "x-restli-id": urn } }
@@ -112,7 +135,7 @@ export const fakePosting = ({ author, uploadHost = "www.linkedin.com", videoNotR
         first: at * PART,
         last: Math.min((at + 1) * PART, size) - 1,
       }))
-      videos.set(`urn:li:video:D${id}`, { parts, finalized: false })
+      videos.set(`urn:li:video:D${id}`, { parts, finalized: false, reads: 0 })
       return {
         status: 200,
         body: {
@@ -140,10 +163,17 @@ export const fakePosting = ({ author, uploadHost = "www.linkedin.com", videoNotR
       video.finalized = true
       return { status: 200, body: "" }
     }
-    // images-api: "tokens with only w_member_social permissions would be unable to perform a GET call"; the same is
-    // assumed for videos (plan V6, not tried live).
-    if (method === "GET" && (path.startsWith("/rest/images/") || path.startsWith("/rest/videos/")))
-      return ACCESS_DENIED(path)
+    // Live, a w_member_social token reads a video's status, AVAILABLE about 10 s after the finalize (FIND-3004).
+    if (method === "GET" && path.startsWith("/rest/videos/")) {
+      if (videoStatusDenied) return ACCESS_DENIED(path)
+      const urn = decodeURIComponent(path.slice("/rest/videos/".length))
+      const video = videos.get(urn)
+      if (!video) return error(404, "NOT_FOUND", "Video not found")
+      video.reads += 1
+      return { status: 200, body: { id: urn, owner: author, status: videoStatus(video) } }
+    }
+    // images-api: "tokens with only w_member_social permissions would be unable to perform a GET call".
+    if (method === "GET" && path.startsWith("/rest/images/")) return ACCESS_DENIED(path)
     return undefined
   }
 
@@ -185,7 +215,8 @@ export const fakePosting = ({ author, uploadHost = "www.linkedin.com", videoNotR
     if (!range || call.method !== "PUT") return error(404, "NOT_FOUND", "Unknown upload")
     if (call.bytes !== range.last - range.first + 1) return error(400, "BAD_REQUEST", "The part has the wrong size")
     range.etag = `etag-${part[1]}-${part[2]}`
-    return { status: 200, body: "", headers: { etag: `"${range.etag}"` } }
+    // Live: 200 and the ETag without quotes (FIND-3004).
+    return { status: 200, body: "", headers: { etag: range.etag } }
   }
 
   return { api, isApi, versioned, userinfo, upload, posts, images, videos, uploadHost }

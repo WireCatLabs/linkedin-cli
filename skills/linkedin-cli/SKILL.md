@@ -62,6 +62,8 @@ lnkd <posting-profile> posts create --text-file /path/to/post.md --visibility co
 - `session.not-posting`: the profile reads data and cannot post. `session.posting-only`: the profile posts and
   cannot sync. Ask the owner which profile to use.
 - `outcome_unknown` after a post: the post may be out. The owner looks at the feed before posting again.
+- `posts.video-processing` or `posts.video-failed`: LinkedIn did not finish the video, and nothing was posted. Running
+  the command again uploads the whole video again.
 
 ## Boundaries
 

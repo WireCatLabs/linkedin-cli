@@ -44,13 +44,8 @@ const INCOMPLETE =
   "run starts the round over"
 /** Why a round imported in full still cannot count as LinkedIn's whole copy. */
 export const UNSTEADY = "LinkedIn's page count changed during the round or did not match where the pages ended"
-/** Why a run that read no page gives no step to repeat it. */
-export const NO_PROGRESS = "the run ended before it could read a page. Give sync more time with --timeout"
 /** After this many restarts of one round, it needs one run long enough to end before LinkedIn changes it again. */
 export const RESTARTS = 2
-export const RESTARTING =
-  "LinkedIn rebuilt its snapshot between runs again, so the round started over. Run one sync with a long --timeout " +
-  "and no --max-pages, so a round can end before the snapshot changes"
 const ENDLESS =
   `LinkedIn's snapshot went on past ${MAX_PAGES} pages without its end, so the copy is not whole; nothing was ` +
   "changed and the next run starts the round over"
@@ -268,9 +263,9 @@ export const syncProfile = async ({
   if (member.id !== account)
     throw new CliError(
       "authentication_error",
-      `this token is another LinkedIn member's than the one profile ${profile} signed in as; run ` +
-        `\`${IDENTITY.command} ${profile} session start\` again with this profile's own token`,
-      { reason: "sync.other-member" },
+      `this token is another LinkedIn member's than the one profile ${profile} signed in as; sign in with this ` +
+        "profile's own token",
+      { reason: "sync.other-member", check: "session.start" },
     )
   await dropLegacyPages(store, account)
 

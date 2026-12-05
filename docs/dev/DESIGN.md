@@ -36,8 +36,10 @@ for the EU's Digital Markets Act. It adds to the archive import `wcat` already h
 
 The data is a person's messages and contacts, read in bulk from a snapshot, never live. The owner chose the
 `messenger` category (NEED-3002, answer A), so lnkd takes its command words and its parity list from it. The identity
-says `messenger: false`, as github-cli's does, until lnkd has message commands: with `true`, cli-core's help and
-skills point at `messages list` and `search messages`, which do not exist here yet.
+still says `messenger: false`, as github-cli's does, though the category's rule is `true`: with `true`, cli-core also
+offers its bot settings in `config` and its shared messenger skills (follow-ups), which are made for a live messenger
+and have nothing to act on in a snapshot copy. The message reads come from cli-core's `importedReadCommands` instead
+(see Sync).
 
 ## Commands on PATH
 
@@ -47,8 +49,8 @@ writes, which WireCat's launcher and `cli-dev lint`'s `wcat-bin-name` rule expec
 ## Reference CLI
 
 github-cli for the wiring: a token through cli-core's `tokenSessionCommand`, an `api` group through cli-core's
-`serviceApiCommand`, a strict fake of the service. whatsapp-cli and tg-cli for message and chat words once records
-reach the store.
+`serviceApiCommand`, a strict fake of the service. whatsapp-cli and tg-cli for the words and filters of the message
+reads (`chats`, `messages`, `search messages`).
 
 ## Content languages
 
@@ -78,26 +80,54 @@ Languages: en, ru, es.
 - **The fixed `--domain` list is a trade-off.** A domain LinkedIn adds later is refused by
   `api member-snapshot-data --domain` until a new lnkd release. The sync reads without `--domain`, so it is not
   affected. The list exists so that a typo does not spend the member's daily request limit.
+- **Refusals name no command below the commands** (WC-ARCH-16). `src/linkedin/`, `src/sync.ts` and `src/changes.ts`
+  raise a reason with `check: "session.start"` or a bare `option` such as `title`; `src/commands/words.ts` turns them
+  into ``run `lnkd <profile> session start` again`` and `--title`, for sync, the `api` group, `session` and the
+  publisher cli-core's posts commands call. The `api` group's failure hook has no profile, so it says `<profile>`.
+  `src/sign-in.ts` still names `session start`: only the command layer and `src/context.ts` call it, so it counts
+  as the command layer.
+- **The store is tracked** (WC-LIFE-3). `sync`, `status` and the posts commands hand the store to the run's `track`,
+  so a timeout or a signal closes it; `src/commands/tracked.ts` makes the command's close and the runner's close one
+  call, as SQLite refuses a second. The posts commands also track an abort of the wait for a video.
 - **Pace:** 30 requests a minute, burst 3 (`PACE` in `src/context.ts`). LinkedIn publishes no number, only daily
   limits per app and member
   ([rate limits](https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/rate-limits)).
 
 ## Known differences from github-cli
 
-- **The verify is not `manifestVerify`.** cli-core's `manifestVerify` (still in 3.13.1, `ManifestVerifyOptions`) takes
+- **The verify is not `manifestVerify`.** cli-core's `manifestVerify` (still in 3.14.2, `ManifestVerifyOptions`) takes
   no failure hook, so it would map every refusal its own way and lose `session.token-refused`, `session.no-member` and
   `session.expired`; it also sends no extra headers, and every DMA read asks for `Linkedin-Version`. For
   `memberSnapshotData` the
   [docs describe](https://learn.microsoft.com/en-us/linkedin/dma/member-data-portability/shared/member-snapshot-api)
   a 426 `NONEXISTENT_VERSION` for any version but 202312; what `memberAuthorizations` and `memberChangeLogs` answer
   without it is unknown: the live capture always sent it. `src/commands/session.ts` sends the same read through
-  `serviceApiCall`, which takes both. cli-core gap G8 adds headers to `manifestVerify`; lnkd moves to it only if it
-  also gains a failure hook.
+  `serviceApiCall`, which takes both. The plan's gap G8 leaves `manifestVerify` as it is until a planned cli-core minor
+  can give it a `headers` option and a failure hook; lnkd moves to it once it has both.
 - **No generated files.** No `spec/`, `scripts/generate.ts` or `src/generated/`: the manifest is hand-written, and
   the `api` group gets no schemas.
 - **The fake is hand-written** (`src/testing/fake-linkedin.ts`), not `fakeApi` from a spec. Its paging, its one
   domain per page, its 404 and its "not enabled" 401 follow the owner's live capture; the 400, the expired-token
   401 and the 429 bodies, which the capture did not see, follow LinkedIn's usual error shape and are marked assumed.
+
+## Known differences from whatsapp-cli and tg-cli
+
+The messenger category's parity list comes from these two, and lnkd has only the part an imported copy can serve. The
+private plan's command tree (§4) and its gap G3 set this; G3 was written when cli-core had no read commands for
+imported messages, and `importedReadCommands` has since filled it.
+
+- **No live connection.** No `watch`, `serve`, `server`, `inbox` or `review`, and no `messages sync` per chat: one
+  `sync` copies the changelog (at most once an hour) and the snapshot (a new round at most once a day). A message is
+  as fresh as the last changelog read.
+- **No writes to messages or chats.** No `messages send|edit|delete|forward|pin`, no `reactions`, `polls`, `chats
+  mark-read|create|join|leave|mute|archive`, no `contacts add|block|rename`. LinkedIn's data portability API reads only,
+  and lnkd writes nothing to LinkedIn but posts.
+- **Reads come from cli-core.** `chats list|show`, `messages list|show|context` and `search messages` are cli-core's
+  `importedReadCommands` over the store, with the same words and filters. `messages download`, `transcribe`,
+  `evidence` and `links`, `chats members|documents`, `contacts` and `conversations` are not mounted.
+- **`messenger: false`** in the identity, though the category's rule is `true` (see Answers).
+- **Senders by URN.** A fresh message's sender may be "LinkedIn member #n" until a snapshot ties the URN to a profile
+  page (see Sync); a live messenger always knows its sender.
 
 ## Sync
 
@@ -126,7 +156,8 @@ Languages: en, ru, es.
   twice and miss another. Any difference drops the round and starts it over from page 0 in the same run, and the
   answer says `restarted: true`. The check rides on the first page's budget, so `--max-pages 1` still moves on.
   Rows are compared with their keys sorted, so only a change in what LinkedIn holds counts. The checkpoint counts
-  restarts since a round last finished; from the second a partial answer adds `snapshot.restarting`, which says to run one long sync.
+  restarts since a round last finished; from the second a partial answer adds `snapshot.restarting`, which says to
+  run one long sync.
 - **Why not import page by page.** Tried on 2026-12-03 with the converter of cli-core 3.11.0: it finds the owner
   from PROFILE and INVITATIONS beside INBOX (pages 15, 26 and 28–30 of the capture), so page by page the owner's
   own messages became incoming and the owner a person; a table over two pages (ENDORSEMENTS, RECOMMENDATIONS in the
@@ -159,9 +190,9 @@ Languages: en, ru, es.
   is missing from the next round too and goes then. Two rounds cut short at the same rows look like a real deletion:
   the rule cannot tell them apart. An edited row (a connection's new job) also counts as missing for one round,
   so a busy profile may hold deletions often; comparing the record ids the sweep deletes would avoid that, but
-  cli-core does not export its converter's ids yet. A first round, a partial run, an unsteady or restarted round never deletes. The
-  answer says why in `deletions.held` (`first-round`, `not-whole`, `previous-not-whole`, `rows-missing` with
-  `missing`, rows per domain). Records the
+  cli-core does not export its converter's ids yet. A first round, a partial run, an unsteady or restarted round
+  never deletes. The answer says why in `deletions.held` (`first-round`, `not-whole`, `previous-not-whole`,
+  `rows-missing` with `missing`, rows per domain). Records the
   changelog wrote carry no file, so the sweep never takes them. `paging.total` cannot prove a round whole:
   LinkedIn's docs say it may count too few. The resume check above catches a snapshot rebuilt between two runs at
   the page where the round goes on; a change only in pages already staged and not in the last one is not caught.
@@ -180,9 +211,12 @@ Languages: en, ru, es.
   failure (429, 401 before LinkedIn enables it) is an issue of the answer, and the snapshot part still runs.
 - **One message, two sources.** No id is shared: the snapshot's message id is a hash with the sender's profile URL,
   which an event lacks. The twin rule: same thread, same direction, same text after whitespace folding, the
-  snapshot's DATE within 10 minutes of the event's `capturedAt` (LinkedIn's advice; provisional until the owner's
-  probe step C7), nearest first, each snapshot message paired once. A fresh message whose twin the store already
-  holds is not written; after each round the fresh records whose twin arrived are deleted. Their ids are kept for
+  snapshot's DATE within 10 minutes of the event's `capturedAt` (LinkedIn's advice), nearest first, each snapshot
+  message paired once. In the owner's probe of 2026-12-05 six fresh messages each had a snapshot row whose DATE was
+  their `createdAt` and `deliveredAt` to the second and 0 to 1 s from their `capturedAt`, and all six were already in
+  that snapshot, so the window has a wide margin. One changelog author was tied to one profile page, with no
+  conflict. A fresh message whose twin the store already holds is not written; after each round the fresh records
+  whose twin arrived are deleted. Their ids are kept for
   28 days (the changelog's reach), so a late UPDATE or a replay cannot bring them back. A round that found no owner
   reads every message as incoming, so it replaces nothing (`snapshot.no-owner`); lnkd knows it only from the
   converter's issue text.
@@ -228,7 +262,15 @@ adapter (`src/linkedin/posts.test.ts`).
   202312 stays for data portability. All fifteen reserved little-text characters are escaped; live, an escaped
   `#word` still becomes a hashtag (FIND-2999).
 - **Uploads** go to `www.linkedin.com` only, refused before any byte or token on another host. Images carry the token
-  (live); video parts do not (Videos API sample, not tried live).
+  (live, FIND-2997); video parts do not (live, FIND-3004).
+- **Video posts, live (FIND-3004).** `w_member_social` registers a video; a 6.3 MB file went up in two parts, each
+  PUT answered 200 with an ETag without quotes, and the finalize 200. The token may read the video's status, which was
+  `AVAILABLE` about 10 s after the finalize, so `prepare` reads it every 5 s for up to two minutes before the post
+  (a run that stops ends the wait):
+  `PROCESSING_FAILED` is `posts.video-failed`, still processing after that is `posts.video-processing`, and nothing
+  is posted either way. A 403 on that read falls back to posting at once. The post answered 201 with an id of kind
+  `urn:li:ugcPost:` where a text post's is `urn:li:share:` (FIND-2998); lnkd keeps whatever `x-restli-id` names. The
+  delete answered 204, and 404 for the same post again.
 - **Never sent twice.** A post's answer lost or a 5xx is `outcome_unknown`; `retrying` resends a write only on 429.
 - **Agents:** posting commands are never MCP tools (NEED-2994 A; cli-core sets `mcp: false` for a channel that
   publishes on create). The skill tells an agent to write the text and hand the owner the command.

@@ -9,6 +9,7 @@ import { linkedinFailure } from "../linkedin/http.js"
 import { memberOf } from "../linkedin/member.js"
 import { type Poster, posterOf } from "../linkedin/posts.js"
 import { encodeSignIn, signInFrom } from "../sign-in.js"
+import { worded } from "./words.js"
 
 const GUIDE = `## Only for LinkedIn members in the EEA and Switzerland
 
@@ -90,6 +91,31 @@ const posterAccount = (poster: Poster) => ({
  * the check is the same read the `api` group sends, with lnkd's own refusals. A posting app's token answers 403 there
  * (FIND-2997), and is then asked whose it is through OpenID Connect.
  */
+const verify = async (command: Command, token: string, mode?: "start" | "check") => {
+  const { environment, profile, tokens } = contextOf(command)
+  const fetch = serviceFetch(environment)
+  // `session status --check` on a posting profile asks only whose token it is: memberAuthorizations would answer
+  // its expiry with the data portability steps.
+  const saved = mode === "check" ? tokens.read(profile) : undefined
+  if (saved && signInFrom(saved, tokens.variable).poster) return posterAccount(await posterOf(fetch, token))
+  // On a saved token a 401 means it expired.
+  const failure = mode === "start" ? startFailure : linkedinFailure
+  const call = linkedinCall({ fetch, token: () => token, failure })
+  try {
+    const member = await memberOf(call)
+    return { id: member.id, account: member }
+  } catch (error) {
+    if (!isCliError(error) || error.details.status !== 403) throw error
+  }
+  try {
+    return posterAccount(await posterOf(fetch, token))
+  } catch (error) {
+    if (isCliError(error) && error.details.status === 403)
+      throw new CliError("authentication_error", NEITHER, { status: 403, reason: "session.token-refused" })
+    throw error
+  }
+}
+
 export const sessionCommand = (): Command =>
   tokenSessionCommand({
     app: IDENTITY,
@@ -103,28 +129,8 @@ export const sessionCommand = (): Command =>
     guide: GUIDE,
     endNote: `It leaves your LinkedIn app and its token as they are. ${REVOKE}`,
     entry: ENTRY,
-    verify: async (command, token, _events, _site, mode) => {
-      const { environment, profile, tokens } = contextOf(command)
-      const fetch = serviceFetch(environment)
-      // `session status --check` on a posting profile asks only whose token it is: memberAuthorizations would answer
-      // its expiry with the data portability steps.
-      const saved = mode === "check" ? tokens.read(profile) : undefined
-      if (saved && signInFrom(saved, tokens.variable).poster) return posterAccount(await posterOf(fetch, token))
-      // On a saved token a 401 means it expired.
-      const failure = mode === "start" ? startFailure : linkedinFailure
-      const call = linkedinCall({ fetch, token: () => token, failure })
-      try {
-        const member = await memberOf(call)
-        return { id: member.id, account: member }
-      } catch (error) {
-        if (!isCliError(error) || error.details.status !== 403) throw error
-      }
-      try {
-        return posterAccount(await posterOf(fetch, token))
-      } catch (error) {
-        if (isCliError(error) && error.details.status === 403)
-          throw new CliError("authentication_error", NEITHER, { status: 403, reason: "session.token-refused" })
-        throw error
-      }
-    },
+    verify: async (command, token, _events, _site, mode) =>
+      verify(command, token, mode).catch((error: unknown) => {
+        throw worded(error, contextOf(command).profile)
+      }),
   })
