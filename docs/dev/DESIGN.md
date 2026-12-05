@@ -152,11 +152,14 @@ Languages: en, ru, es.
   round lists any more, per file, and holds a file that would lose more than half of ten or more records, or all
   of them (`receipt.sweep.units[].held`); `sync --allow-deletions <count>` maps to its `allowDeletions`. lnkd passes
   `complete` only when (`deletionsFor` in `src/sync.ts`): this round is whole (read to "No data found" in one round,
-  steady paging, no restart in this run or an earlier one); the last saved round was whole too; and no domain lists
-  fewer rows than in that round. A file LinkedIn cuts short below cli-core's hold (24 of 40 rows) would otherwise
-  delete real records; a shrink that is real shows in the next round too, compares equal there, and goes then. A
-  first round, a partial run, an unsteady or restarted round never deletes. The answer says why in
-  `deletions.held` (`first-round`, `not-whole`, `previous-not-whole`, `shrank` with `domains`). Records the
+  steady paging, no restart in this run or an earlier one); the last saved round was whole too; and every row of
+  that round is in this one. Rows are compared by a short hash per row (`src/round-rows.ts`, no text), kept in
+  `round-rows.json` beside the checkpoint, so a table cut short while new rows arrived still holds. A file LinkedIn
+  cuts short below cli-core's hold (24 of 40 rows) would otherwise delete real records; a row that is really gone
+  is missing from the next round too and goes then. Two rounds cut short at the same rows look like a real deletion:
+  the rule cannot tell them apart. A first round, a partial run, an unsteady or restarted round never deletes. The
+  answer says why in `deletions.held` (`first-round`, `not-whole`, `previous-not-whole`, `rows-missing` with
+  `missing`, rows per domain). Records the
   changelog wrote carry no file, so the sweep never takes them. `paging.total` cannot prove a round whole:
   LinkedIn's docs say it may count too few. The resume check above catches a snapshot rebuilt between two runs at
   the page where the round goes on; a change only in pages already staged and not in the last one is not caught.

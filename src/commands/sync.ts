@@ -46,6 +46,7 @@ const CHANGES = v.strictObject({
   known: count,
   skipped: v.strictObject({ other: count, failed: count, unreadable: count, finished: count, edits: count }),
   more: v.boolean(),
+  stuck: v.boolean(),
   refused: count,
 })
 
@@ -99,7 +100,7 @@ const LINKEDIN_SYNC = v.strictObject({
   snapshot: v.picklist(["read", "skipped"]),
   next_snapshot_at: when,
   deletions: v.nullable(
-    v.strictObject({ checked: v.boolean(), held: v.nullable(v.picklist(HELD)), domains: v.array(text) }),
+    v.strictObject({ checked: v.boolean(), held: v.nullable(v.picklist(HELD)), missing: v.record(text, count) }),
   ),
   changes: v.nullable(CHANGES),
   replaced: v.nullable(v.strictObject({ replaced: count, named: count, waiting: count, refused: count })),
@@ -195,7 +196,14 @@ const issuesOf = (report: SyncReport) => [
   ...(report.noOwner
     ? [{ code: "provider_error" as const, reason: "snapshot.no-owner", source: "/replaced", message: NO_OWNER }]
     : []),
+  ...(report.changes?.stuck
+    ? [{ code: "provider_error" as const, reason: "changes.stuck", source: "/changes/stuck", message: STUCK }]
+    : []),
 ]
+
+const STUCK =
+  "more than 50 changelog events share one instant, so the changelog cannot page past them; fresh messages wait " +
+  "for the snapshot until LinkedIn's changelog moves on"
 
 const NO_OWNER =
   "LinkedIn's snapshot named no owner (no PROFILE name that sent a message, no sent invitation), so every message " +
@@ -280,7 +288,7 @@ export const syncCommand = (): Command =>
             replaced: report.reconciled,
           },
           {
-            ...(report.complete && !report.changesFailure
+            ...(report.complete && !report.changesFailure && !report.changes?.stuck
               ? {}
               : { meta: { complete: false, ...(issues.length ? { issues } : {}) } }),
             ...(report.next === "continue"

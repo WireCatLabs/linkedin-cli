@@ -365,7 +365,10 @@ describe("the snapshot round and deletions", () => {
     const fewer = OLD.slice(1)
     profile.later(DAY)
     const shrank = await sync(profile, fakeLinkedIn({ pages: snapshotWith(fewer) }))
-    expect(item(shrank)).toMatchObject({ deletions: { held: "shrank", domains: ["INBOX"] }, receipt: { deleted: 0 } })
+    expect(item(shrank)).toMatchObject({
+      deletions: { held: "rows-missing", missing: { INBOX: 1 } },
+      receipt: { deleted: 0 },
+    })
     expect((await listed(profile)).map(({ text }) => text)).toContain("Hello from the fake")
 
     profile.later(DAY)
@@ -373,6 +376,26 @@ describe("the snapshot round and deletions", () => {
     expect(item(agreed)).toMatchObject({ deletions: { checked: true }, receipt: { sweep: { deleted: 1 } } })
     expect((await listed(profile)).map(({ text }) => text)).not.toContain("Hello from the fake")
     expect(await liveIds(profile.env)).toHaveLength(1)
+  })
+
+  it("a round that lost an old row while it gained new ones still holds deletions", async () => {
+    const profile = await signedInProfile()
+    expect((await sync(profile, fakeLinkedIn({ pages: snapshotWith(OLD) }))).code).toBe(0)
+    profile.later(DAY)
+    expect((await sync(profile, fakeLinkedIn({ pages: snapshotWith(OLD) }))).code).toBe(0)
+
+    profile.later(DAY)
+    const grown = [
+      ...OLD.slice(1),
+      row("Ben Sample", "acme-test-person-2", "New one", dateOf(profile.at())),
+      row("Ben Sample", "acme-test-person-2", "New two", dateOf(profile.at())),
+    ]
+    const cut = await sync(profile, fakeLinkedIn({ pages: snapshotWith(grown) }))
+    expect(item(cut)).toMatchObject({
+      deletions: { checked: false, held: "rows-missing", missing: { INBOX: 1 } },
+      receipt: { deleted: 0, sweep: null },
+    })
+    expect((await listed(profile)).map(({ text }) => text)).toContain("Hello from the fake")
   })
 
   it("an unsteady, restarted or unfinished round never lets deletions through", async () => {

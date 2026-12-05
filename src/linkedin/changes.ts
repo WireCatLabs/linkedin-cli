@@ -4,6 +4,8 @@ import { isRecord } from "./http.js"
 
 // LinkedIn advises 10 events a page (https://learn.microsoft.com/en-us/linkedin/dma/member-data-portability/shared/member-changelog-api).
 const PAGE = 10
+/** The same page's upper limit: past it LinkedIn answers 400. */
+const MAX_PAGE = 50
 /** A bound on one read, so a changelog that keeps answering cannot hold a sync: the rest waits for the next read. */
 export const MAX_CHANGE_PAGES = 30
 
@@ -56,6 +58,8 @@ export interface ChangesRead {
   unreadable: number
   /** The read stopped at MAX_CHANGE_PAGES with more to come. */
   more: boolean
+  /** More events than LinkedIn's largest page share one instant: the cursor cannot move past them. */
+  stuck: boolean
 }
 
 /**
@@ -70,10 +74,11 @@ export const readChanges = async (
   const events: ChangeEvent[] = []
   let unreadable = 0
   let from = startTime
+  let size = PAGE
   for (let page = 0; page < MAX_CHANGE_PAGES; page++) {
     const answer = await call("memberChangeLogs", {
       path: {},
-      query: { q: "memberAndApplication", count: String(PAGE), startTime: String(from) },
+      query: { q: "memberAndApplication", count: String(size), startTime: String(from) },
       headers: {},
       fields: {},
     })
@@ -95,9 +100,15 @@ export const readChanges = async (
       events.push(event)
       fresh++
     }
-    if (fresh === 0 || elements.length < PAGE) return { events, unreadable, more: false }
+    if (elements.length < size) return { events, unreadable, more: false, stuck: false }
+    if (fresh === 0) {
+      // A full page of events already read: more than a page share the cursor's instant, and paging by time alone
+      // cannot pass them. LinkedIn's largest page is the one way through; past it the read is stuck.
+      if (size === MAX_PAGE) return { events, unreadable, more: true, stuck: true }
+      size = MAX_PAGE
+    }
   }
-  return { events, unreadable, more: true }
+  return { events, unreadable, more: true, stuck: false }
 }
 
 /** A message event's content as lnkd stores it, or why it cannot. */

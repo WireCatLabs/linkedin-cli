@@ -47,6 +47,8 @@ const STATE = v.object({
   numbers: v.optional(v.record(v.string(), count), {}),
   /** URNs seen with two profile pages: never tied again. */
   conflicts: v.optional(v.array(v.string()), []),
+  /** The last round named no owner, so its directions cannot pair twins. */
+  no_owner: v.optional(v.boolean()),
 })
 type State = v.InferOutput<typeof STATE>
 
@@ -277,6 +279,8 @@ export interface ChangesReport {
   skipped: { other: number; failed: number; unreadable: number; finished: number; edits: number }
   /** The read stopped at its page bound; the next one goes on. */
   more: boolean
+  /** More events than LinkedIn's largest page share one instant, so the read cannot pass them (`changes.stuck`). */
+  stuck: boolean
   refused: number
 }
 
@@ -289,6 +293,7 @@ const skipped = (state: State, now: number): ChangesReport => ({
   known: 0,
   skipped: { other: 0, failed: 0, unreadable: 0, finished: 0, edits: 0 },
   more: false,
+  stuck: false,
   refused: 0,
 })
 
@@ -320,6 +325,7 @@ export const syncChanges = async ({
     next_read_at: new Date(at + CHANGES_EVERY).toISOString(),
     events: read.events.length,
     more: read.more,
+    stuck: read.stuck,
   }
   report.skipped = { other, failed, unreadable: unreadable + read.unreadable, finished: 0, edits: 0 }
 
@@ -359,7 +365,7 @@ export const syncChanges = async ({
       at: held?.at ?? change.at,
     }
     if (held === undefined) {
-      const twin = twinOf({ ...message, direction: message.outgoing ? "out" : "in" })
+      const twin = state.no_owner ? undefined : twinOf({ ...message, direction: message.outgoing ? "out" : "in" })
       if (twin) {
         if (!message.outgoing) learn(state, message.author, twin.sender)
         finish(resourceId, twin.externalId)
@@ -411,25 +417,27 @@ export interface ReconcileReport {
 }
 
 /**
- * After a snapshot round reached the store: each fresh message whose twin the snapshot now holds is deleted, so one
- * message is one record. Twins and threads of one other person tie URNs to profile pages, and fresh messages of a
- * tied URN name their person; a «LinkedIn member #n» no fresh message names any more is deleted. A round that found
- * no owner reads every message as incoming, so it replaces nothing.
+ * Each fresh message whose twin the snapshot now holds is deleted, so one message is one record. Twins and threads of
+ * one other person tie URNs to profile pages; each fresh message then names the person its URN is tied to, or its
+ * «LinkedIn member #n» when the tie is gone (a conflict); a «LinkedIn member #n» no fresh message names is deleted.
+ * Local only, so every sync runs it. `noOwner` comes with a round and holds until the next: a round that found no
+ * owner reads every message as incoming, so it replaces nothing.
  */
 export const reconcile = async ({
   store,
   account,
-  roundStartedAt,
+  batch,
   noOwner,
   now,
 }: {
   store: Store
   account: string
-  roundStartedAt: string
-  noOwner: boolean
+  batch: string
+  noOwner?: boolean
   now: Date
 }): Promise<ReconcileReport> => {
   const state = await changesStateOf(store, account)
+  if (noOwner !== undefined) state.no_owner = noOwner
   const copy = await copyOf(store, account)
   const at = now.getTime()
   const used = new Set(Object.values(state.finished).flatMap(({ twin }) => (twin ? [twin] : [])))
@@ -439,7 +447,7 @@ export const reconcile = async ({
   let replaced = 0
   for (const [resourceId, stored] of [...copy.live].sort(([, a], [, b]) => a.at - b.at)) {
     const message = liveOf(stored, resourceId)
-    const twin = noOwner ? undefined : twinOf({ ...message, direction: stored.direction })
+    const twin = state.no_owner ? undefined : twinOf({ ...message, direction: stored.direction })
     if (twin) {
       if (!message.outgoing) learn(state, message.author, twin.sender)
       state.finished[resourceId] = { at, twin: twin.externalId }
@@ -454,22 +462,31 @@ export const reconcile = async ({
 
   let named = 0
   const placeholders = new Map<string, EnvelopeRecord>()
+  const rewritten: EnvelopeRecord[] = []
   for (const [resourceId, message] of remaining) {
-    const stored = copy.live.get(resourceId)
-    const url = state.people[message.author]
-    if (message.outgoing || url === undefined || !copy.persons.has(url) || stored?.sender === url) continue
-    records.push(liveRecord(state, copy.persons, message, placeholders))
-    named++
+    if (message.outgoing) continue
+    const record = liveRecord(state, copy.persons, message, placeholders)
+    const sender = record.relations?.[0]?.external_id
+    if (sender === copy.live.get(resourceId)?.sender) continue
+    rewritten.push(record)
+    if (!sender?.startsWith(MEMBER)) named++
   }
   const unknown = new Set(
     [...remaining.values()]
       .filter((message) => !message.outgoing && !copy.persons.has(state.people[message.author] ?? ""))
       .map((message) => message.author),
   )
-  for (const person of copy.persons)
-    if (person.startsWith(MEMBER) && !unknown.has(person.slice(MEMBER.length))) records.push(deleted("person", person))
+  const unused = [...copy.persons]
+    .filter((person) => person.startsWith(MEMBER) && !unknown.has(person.slice(MEMBER.length)))
+    .map((person) => deleted("person", person))
 
-  const receipt: IngestReceipt | undefined = await write(store, account, `lnkd-replace-${roundStartedAt}`, records)
+  // People first, so a message never points at one not yet written; a placeholder goes once nothing points at it.
+  const receipt: IngestReceipt | undefined = await write(store, account, `lnkd-replace-${batch}`, [
+    ...[...placeholders.values()].filter((one) => !copy.persons.has(one.external_id)),
+    ...records,
+    ...rewritten,
+    ...unused,
+  ])
   await saveState(store, account, state)
   return { replaced, named, waiting: remaining.size, refused: receipt?.refused ?? 0 }
 }

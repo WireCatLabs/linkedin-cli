@@ -22,10 +22,13 @@ import { tokenExpired } from "./linkedin/http.js"
 import { memberOf } from "./linkedin/member.js"
 import { isPage, readPage } from "./linkedin/snapshot.js"
 import { PROVIDER } from "./provider.js"
+import { missingRows, type RowKeys, roundRows, rowKeysOf } from "./round-rows.js"
 import { stagedPages } from "./staged-pages.js"
 
 /** The last round whose every page reached the store: what `status` reports as the last sync. */
 const LAST_ROUND = "snapshot"
+/** When the last round was read to its end and imported, saved or not: the daily wait counts from it. */
+const ROUND_ENDED = "snapshot-ended"
 // Where earlier builds staged pages, in wirecat.db; the count was written before each page, so it bounds them.
 const LEGACY_COUNT = "snapshot-pages"
 const LEGACY_PAGE = (start: number) => `snapshot-page:${start}`
@@ -177,38 +180,41 @@ export interface SyncReport {
 
 /**
  * `first-round`: no earlier whole round to compare with. `not-whole`: this round was unsteady or restarted.
- * `previous-not-whole`: the round before was. `shrank`: a domain lists fewer rows than the round before, which a
- * file LinkedIn cut short would also show; the next round that agrees lets the deletions through.
+ * `previous-not-whole`: the round before was. `rows-missing`: a row of the round before is not in this one, which a
+ * file LinkedIn cut short would also show; the next whole round that still lacks it lets the deletion through.
  */
-export const HELD = ["first-round", "not-whole", "previous-not-whole", "shrank"] as const
+export const HELD = ["first-round", "not-whole", "previous-not-whole", "rows-missing"] as const
 export interface Deletions {
   checked: boolean
   held: (typeof HELD)[number] | null
-  /** The domains that shrank. */
-  domains: string[]
+  /** The domains that lost a row of the round before, and how many. */
+  missing: Record<string, number>
 }
 
 /** A new round starts at most once a day: LinkedIn's snapshot lags by hours to days, and a round is dozens of pages. */
 export const SNAPSHOT_EVERY = 24 * 3_600_000
 
 /**
- * Deletions pass only for two whole rounds in a row that agree: no domain lists fewer rows than the round before. A
- * file LinkedIn cut short below cli-core's per-file hold (half of ten or more) would otherwise delete real records;
- * a real deletion stays in the next round too and goes then.
+ * Deletions pass only when two whole rounds in a row agree that a row is gone: every row of the previous whole round
+ * is in this one, so whatever the sweep removes was missing from both. A file LinkedIn cut short below cli-core's
+ * per-file hold (half of ten or more), even one that grew at the same time, would otherwise delete real records.
  */
 export const deletionsFor = (
   whole: boolean,
   previous: Synced | undefined,
-  rows: Readonly<Record<string, number>>,
+  previousRows: RowKeys | undefined,
+  rows: RowKeys,
 ): Deletions => {
-  const held = (why: Deletions["held"], domains: string[] = []): Deletions => ({ checked: false, held: why, domains })
+  const held = (why: Deletions["held"], missing: Record<string, number> = {}): Deletions => ({
+    checked: false,
+    held: why,
+    missing,
+  })
   if (!whole) return held("not-whole")
   if (previous === undefined) return held("first-round")
-  if (!previous.whole) return held("previous-not-whole")
-  const shrank = Object.entries(previous.domains)
-    .filter(([domain, before]) => (rows[domain] ?? 0) < before)
-    .map(([domain]) => domain)
-  return shrank.length > 0 ? held("shrank", shrank) : { checked: true, held: null, domains: [] }
+  if (!previous.whole || previousRows === undefined) return held("previous-not-whole")
+  const missing = missingRows(previousRows, rows)
+  return Object.keys(missing).length > 0 ? held("rows-missing", missing) : { checked: true, held: null, missing: {} }
 }
 
 export interface SyncOptions {
@@ -291,24 +297,30 @@ export const syncProfile = async ({
     cursor = undefined
   }
   const previous = await lastRoundOf(store, account)
-  const extra = { changes, changesFailure, reconciled: null, noOwner: false, deletions: null }
-  const due = previous === undefined ? undefined : Date.parse(previous.at) + SNAPSHOT_EVERY
+  // The fresh messages a round imported in an earlier run may already hold: a local pass, so every run makes it.
+  const replaceFresh = (noOwner?: boolean) =>
+    reconcile({ store, account, batch: now().toISOString(), now: now(), ...(noOwner === undefined ? {} : { noOwner }) })
+  const extra = { changes, changesFailure, noOwner: false, deletions: null }
+  // Apart from the last saved round: a round the store refused rows of is not saved, yet it was read.
+  const ended = (await store.sync.syncState(keyOf(account), ROUND_ENDED))?.value
+  const due = ended === undefined ? undefined : Date.parse(ended) + SNAPSHOT_EVERY
   // A round in progress always goes on: only a new one waits for its day.
-  if (cursor === undefined && !rescan && due !== undefined && previous && now().getTime() < due)
+  if (cursor === undefined && !rescan && due !== undefined && now().getTime() < due)
     return {
       state: "complete",
       stopped: null,
-      progress: { done: previous.pages, total: previous.pages, requests: 0 },
+      progress: { done: previous?.pages ?? 0, total: previous?.pages ?? null, requests: 0 },
       roundStartedAt: null,
       synced: null,
       receipt: null,
-      complete: !previous.unsteady,
-      unsteady: false,
+      complete: previous !== undefined && !previous.unsteady,
+      unsteady: previous?.unsteady === true,
       restarted: false,
       restarts: 0,
       next: null,
       snapshot: "skipped",
       nextSnapshotAt: new Date(due).toISOString(),
+      reconciled: await replaceFresh(),
       ...extra,
     }
 
@@ -337,7 +349,8 @@ export const syncProfile = async ({
     drop()
     return new CliError("provider_error", message, { reason: "snapshot.incomplete", retryable: true })
   }
-  const partial = (stopped: BudgetStop): SyncReport => ({
+  const partial = async (stopped: BudgetStop): Promise<SyncReport> => ({
+    reconciled: await replaceFresh(),
     state: "partial",
     stopped,
     progress: { done: cursor?.start ?? 0, total: (cursor && lengthOf(cursor)) ?? null, requests },
@@ -415,7 +428,9 @@ export const syncProfile = async ({
   const unsteady = cursor.unsteady === true
   // A restart, in this run or an earlier one, means LinkedIn changed the snapshot while it was read.
   const steady = !unsteady && restarts === 0
-  const deletions = deletionsFor(steady, previous, rows)
+  const rowKeys = rowKeysOf(domains)
+  const saved = roundRows(checkpoint)
+  const deletions = deletionsFor(steady, previous, saved.read(account, previous?.round_started_at), rowKeys)
   const receipt = await ingestLinkedin(store, linkedinSnapshotFiles(domains), {
     provider: PROVIDER.name,
     account,
@@ -438,11 +453,14 @@ export const syncProfile = async ({
     ...(steady && receipt.refused === 0 ? { whole: true as const } : {}),
   }
   if (receipt.refused === 0) await store.sync.setSyncState(keyOf(account), LAST_ROUND, JSON.stringify(synced))
+  if (synced.whole) saved.write(account, cursor.started_at, rowKeys)
+  else saved.drop()
+  await store.sync.setSyncState(keyOf(account), ROUND_ENDED, synced.at)
   const total = cursor.start
   drop()
   // cli-core says so only in words: the converter's issue when neither PROFILE nor INVITATIONS names the owner.
   const noOwner = receipt.export.some(({ message }) => message.includes(OWNERLESS))
-  const reconciled = await reconcile({ store, account, roundStartedAt: cursor.started_at, noOwner, now: now() })
+  const reconciled = await replaceFresh(noOwner)
   return {
     ...extra,
     deletions,

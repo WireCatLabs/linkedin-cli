@@ -217,9 +217,9 @@ replaces the number.
 calling LinkedIn.
 
 Something you delete on LinkedIn goes from the copy too, but only after two whole snapshot rounds in a row agree. A
-round counts as whole when it was read to LinkedIn's end in one go, with steady paging and no restart. If a table
-lists fewer rows than in the round before, nothing is deleted in that round, because a table LinkedIn cut short looks
-the same. The next round that still lists fewer rows deletes them. The sync answer says what was deleted and why a
+round counts as whole when it was read to LinkedIn's end in one go, with steady paging and no restart. If a row of
+the round before is missing, nothing is deleted in that round, even when new rows came in, because a table LinkedIn
+cut short looks the same. The next whole round that still lacks the row deletes it. The sync answer says what was deleted and why a
 round deleted nothing. When the store holds back a table that would lose more than half of its rows,
 `sync --allow-deletions <count>` lets that many go.
 
@@ -237,6 +237,8 @@ round deleted nothing. When the store holds back a table that would lose more th
 `lnkd personal config show` prints the profile's settings, and the profile's permissions decide what an agent may
 run. `lnkd personal config set permissions.messages deny` stops every command that reads or fetches your messages:
 `chats`, `messages`, `search messages`, `sync`, `api member-snapshot-data` and `api member-change-logs`.
+For `chats`, `sync` and the two api reads only `deny` counts. `wcat` reads the same store, so `wcat search all`
+still finds messages: set its own permissions too.
 More: [settings](https://github.com/WireCatLabs/linkedin-cli/blob/main/docs/configuration.md)
 
 ## Security

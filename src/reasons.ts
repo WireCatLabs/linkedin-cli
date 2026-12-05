@@ -18,6 +18,7 @@ const OWN: [reason: string, code: string, message: string][] = [
   ["snapshot.no-owner", "provider_error", "LinkedIn's snapshot names no owner, so no fresh message was replaced"],
   ["changes.not-enabled", "provider_unavailable", "LinkedIn has not enabled the changelog for this app yet"],
   ["changes.unreadable", "invalid_response", "LinkedIn's changelog answered no list of events"],
+  ["changes.stuck", "provider_error", "more changelog events share one instant than LinkedIn's largest page holds"],
   ["changes.failed", "provider_error", "the changelog read failed; the snapshot part of the sync still ran"],
   ["sync.other-member", "authentication_error", "the token is another LinkedIn member's than the profile's"],
   ["linkedin.version-refused", "provider_error", "LinkedIn no longer serves the API version lnkd sends"],

@@ -109,7 +109,7 @@ lnkd session list
 
 ## `lnkd sync`
 
-copy LinkedIn's whole snapshot of your data into the local store, where wcat search finds it; a run stops before its deadline or --max-pages and the next one goes on from there
+copy fresh messages from LinkedIn's changelog (at most once an hour) and LinkedIn's whole snapshot of your data (a new round at most once a day) into the local store, where chats, messages and wcat search find them; a run stops before its deadline or --max-pages and the next one goes on from there
 
 **Changes something on this computer only.**
 
@@ -119,12 +119,13 @@ lnkd sync [options]
 
 | Option | What it does |
 |---|---|
-| `--rescan` | start the snapshot over from its first page, dropping a round in progress. |
+| `--rescan` | start the snapshot over from its first page now, dropping a round in progress and not waiting for its day. |
 | `--max-pages <pages>` | at most this many new snapshot pages in this run. |
+| `--allow-deletions <count>` | let a file the store holds back drop up to this many records LinkedIn no longer lists. |
 
-**Returns:** linkedin sync — provider, profile, account, state, complete, stopped, progress, round_started_at, and 4 more; every field: lnkd commands info sync
+**Returns:** linkedin sync — provider, profile, account, state, complete, stopped, progress, round_started_at, and 10 more; every field: lnkd commands info sync
 
-**Example:** `lnkd personal sync`, `lnkd personal sync --max-pages 10 --json`, `lnkd personal sync --rescan`
+**Example:** `lnkd personal sync`, `lnkd personal sync --max-pages 10 --json`, `lnkd personal sync --rescan`, `lnkd personal sync --allow-deletions 20`
 
 ## `lnkd status`
 
@@ -134,9 +135,168 @@ how far the sync is, in pages, and the last round that reached the store whole; 
 lnkd status
 ```
 
-**Returns:** linkedin sync progress — job, profile, done, total, remaining, state, updated_at, cursor_age_ms, and 5 more; every field: lnkd commands info status
+**Returns:** linkedin sync progress — job, profile, done, total, remaining, state, updated_at, cursor_age_ms, and 6 more; every field: lnkd commands info status
 
 **Example:** `lnkd personal status`, `lnkd personal status --json`
+
+## `lnkd chats`
+
+read the conversations sync copied
+
+### `lnkd chats list`
+
+chats, newest first, archived ones included; the query is answered from the local store, so online, where the messenger filters nothing, it needs --offline
+
+```sh
+lnkd chats list [query] [options]
+```
+
+| Argument | | What it is |
+|---|---|---|
+| `query` | optional | field:value terms that narrow the list — the fields are below. |
+
+| Option | What it does |
+|---|---|
+| `--limit <n>` | how many to show. |
+| `--page <n>` | which page, starting at 1. |
+| `--all` | every row, no paging. |
+
+**Returns:** chat — ref, id, title, kind, unread_count, last_message_at, participants_count, provider, and 16 more; every field: lnkd commands info chats list
+
+**Next usually:** `lnkd chats show <chat>`, `lnkd messages list <chat> [query]`, `lnkd messages show <chat> [message]`
+
+**Example:** `lnkd personal chats list --limit 10`
+
+### `lnkd chats show`
+
+one chat: its kind, unread count, last message time and who is in it
+
+```sh
+lnkd chats show <chat>
+```
+
+| Argument | | What it is |
+|---|---|---|
+| `chat` | required | a conversation id or title. |
+
+**Returns:** chat — ref, id, title, kind, unread_count, last_message_at, participants_count, provider, and 16 more; every field: lnkd commands info chats show
+
+**Next usually:** `lnkd messages list <chat> [query]`, `lnkd messages show <chat> [message]`, `lnkd messages context <chat> [message]`
+
+**Example:** `lnkd personal chats show "Book club"`
+
+## `lnkd messages`
+
+read the messages sync copied
+
+### `lnkd messages list`
+
+a chat's messages, oldest to newest
+
+```sh
+lnkd messages list <chat> [query] [options]
+```
+
+| Argument | | What it is |
+|---|---|---|
+| `chat` | required | a conversation id or title. |
+| `query` | optional | where to start or which window: id<42, date>=2026-10-01 date<2026-10-20. |
+
+| Option | What it does |
+|---|---|
+| `--limit <n>` | how many. |
+| `--cursor <cursor>` | go on from where the last page stopped; page.next gives it. |
+
+**Returns:** message — ref, id, chat_id, sender_id, sender_name, sender_is_me, timestamp, edited_at, and 34 more; every field: lnkd commands info messages list
+
+**Next usually:** `lnkd messages show <chat> [message]`, `lnkd messages context <chat> [message]`
+
+**Example:** `lnkd personal messages list "Book club" --limit 20`
+
+### `lnkd messages show`
+
+one message, by its chat and id or by its msg: locator
+
+```sh
+lnkd messages show <chat> [message]
+```
+
+| Argument | | What it is |
+|---|---|---|
+| `chat` | required | a conversation id or title; or a msg: locator, with no message id after it. |
+| `message` | optional | the message id. |
+
+**Returns:** message — ref, id, chat_id, sender_id, sender_name, sender_is_me, timestamp, edited_at, and 34 more; every field: lnkd commands info messages show
+
+**Next usually:** `lnkd messages context <chat> [message]`
+
+**Example:** `lnkd personal messages show "Book club" 101`
+
+### `lnkd messages context`
+
+a message and what came either side of it, oldest first
+
+```sh
+lnkd messages context <chat> [message] [options]
+```
+
+| Argument | | What it is |
+|---|---|---|
+| `chat` | required | a conversation id or title; or a msg: locator, with no message id after it. |
+| `message` | optional | the message id. |
+
+| Option | What it does |
+|---|---|
+| `--thread` | the stored reply chain and replies instead of time neighbours; falls back when no graph exists. |
+| `--thread-hops <n>` | at most this many links from the hit (default: 8). |
+| `--thread-messages <n>` | at most this many messages in each thread context (default: 50). |
+| `--thread-bytes <n>` | at most this many bytes of whole messages and links in each context (default: 65536). |
+| `--thread-within <duration>` | messages within this long either side of the hit (default: 1d). |
+| `--before-n <n>` | how many before it. Default: `5`. |
+| `--after-n <n>` | how many after it. Default: `5`. |
+
+**Returns:** message context — ref, id, chat_id, sender_id, sender_name, sender_is_me, timestamp, edited_at, and 46 more; every field: lnkd commands info messages context
+
+**Example:** `lnkd personal messages context "Book club" 101 --before-n 3 --after-n 3`
+
+## `lnkd search`
+
+find messages by words and filters in what sync copied
+
+### `lnkd search messages`
+
+search messenger messages in the local store — what sync copied; --discover searches the archive only
+
+```sh
+lnkd search messages [query] [options]
+```
+
+| Argument | | What it is |
+|---|---|---|
+| `query` | optional | strict Lucene query: words, "phrases", AND/OR/NOT, field groups and date ranges; with --saved, more words AND-ed to it. |
+
+| Option | What it does |
+|---|---|
+| `--thread` | the stored reply chain and replies instead of time neighbours; falls back when no graph exists. |
+| `--thread-hops <n>` | at most this many links from the hit (default: 8). |
+| `--thread-messages <n>` | at most this many messages in each thread context (default: 50). |
+| `--thread-bytes <n>` | at most this many bytes of whole messages and links in each context (default: 65536). |
+| `--thread-within <duration>` | messages within this long either side of the hit (default: 1d). |
+| `--source <accounts>` | every account of this messenger held in the store; personal, bots or all — the same as in: in the query; or a list: group:work,telegram:Alice. |
+| `--limit <n>` | how many. |
+| `--page <n>` | which page, starting at 1. |
+| `--newest` | newest first instead of best first. |
+| `--exact` | bare words and quotes match their exact form only, as exact:word does; text: still matches every form. |
+| `--context <n>` | messages before and after each hit; 2 in the terminal, 0 otherwise. |
+| `--discover` | find partial word matches, eligible replies and, once messages have vectors, messages close in meaning in the local archive; results are evidence, not confirmed answers. |
+| `--timezone <zone>` | the IANA timezone for calendar date boundaries. |
+| `--saved <name\|id>` | run a saved search or an earlier run; options typed here replace its own. |
+
+**Returns:** message hit — ref, timestamp, sender_name, sender_is_me, chat_title, timestamp_local, excerpt, matched_in, and 10 more; every field: lnkd commands info search messages
+
+**Next usually:** `lnkd messages show <chat> [message]`, `lnkd messages context <chat> [message]`
+
+**Example:** `lnkd personal search messages draft --limit 10`
 
 ## `lnkd account`
 
