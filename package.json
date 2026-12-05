@@ -1,6 +1,6 @@
 {
   "name": "@wirecat/linkedin-cli",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Your own LinkedIn messages, connections and profile for AI agents, through LinkedIn's official data portability API: read-only, EEA and Switzerland, MCP server included",
   "keywords": [
     "linkedin",
