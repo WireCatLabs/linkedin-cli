@@ -39,7 +39,9 @@ Start with the first row. `lnkd doctor` reads no keyring and uses no network, so
 | `sync` says LinkedIn answered no snapshot page or no rows (`snapshot.empty`) | Run `sync` again later. Nothing in the store changed. |
 | `sync` says the snapshot ended before its pages (`snapshot.incomplete`) | Run `sync` again later. Nothing in the store changed, and the next sync reads the snapshot from its first page. |
 | `sync` answers `state: "partial"` | It stopped before its deadline. Run the same `sync` again; it goes on from where it stopped. `status` shows how far it is. |
-| `sync` answers `complete: false` with issues | The store refused a part of the snapshot, such as a very large table. The rest is stored and searchable; the issues name what was refused. |
+| `sync` answers `state: "partial"` with the issue `sync.no-progress` | The run ended before it could read a page. Run `sync` again with a longer `--timeout`. |
+| `sync` answers `restarted: true` | LinkedIn rebuilt its snapshot since the last run, so the round started over from its first page. Nothing is wrong; run `sync` again if it is still partial. |
+| `sync` answers `complete: false` with issues | The store refused a part of the snapshot, or LinkedIn's page count changed during the round (`snapshot.unsteady`). The rest is stored and searchable; the issues name what was refused. |
 | `sync` says the token is another member's (`sync.other-member`) | Run `session start` again for this profile with your own token. |
 
 ## Check that it is fixed

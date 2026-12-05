@@ -7,8 +7,11 @@ The keyring, the permissions and the MCP rules that every WireCat tool shares ar
 `lnkd` keeps its settings in `config.json` and its state in the folders `lnkd doctor` shows. It talks to one host,
 `api.linkedin.com`, and only reads. `session start` keeps your LinkedIn access token in the OS keyring, or in a
 private file where no keyring works; the token goes only into the request's Authorization header, never into an
-address, an answer or a run record. The token comes from your own LinkedIn app: revoke it on LinkedIn to end it
-there, and `lnkd personal session end` deletes the copy that `session start` kept on this computer.
+address, an answer or a run record. The token comes from your own LinkedIn app. To end it on LinkedIn, remove that
+app under Settings & Privacy, Data privacy,
+[Permitted Services](https://www.linkedin.com/psettings/permitted-services)
+([LinkedIn's help](https://www.linkedin.com/help/linkedin/answer/a519947/third-party-applications-data-use)).
+`lnkd personal session end` deletes the copy that `session start` kept on this computer.
 
 ## What `session end` deletes, and how to delete your LinkedIn data
 
@@ -23,16 +26,21 @@ To delete both, run `lnkd personal account remove --delete-data`. It signs the p
 file and the profile's settings, and deletes the profile's records from the store. `--dry-run` lists what it would
 delete first; `--keep-data` deletes the sign-in but keeps the copy searchable. Run it when you leave LinkedIn's API
 or when you ask for your data to be deleted: LinkedIn's terms for this API ask an app to delete a member's data on
-request. Revoke the token in your LinkedIn app as well.
+request. Remove the app under Permitted Services on LinkedIn as well.
 
-The snapshot's pages are written only into the store, the file the records go to: each page waits there until the
-round's last page is in, then becomes records and is removed. The round's position is kept beside the member id file,
-in `checkpoints/personal/sync.json`, with no data in it; `account remove` deletes it. After `--keep-data`, the pages of
-an unfinished round stay in the store with the rest of the copy, until a later sync of the same member finishes a round
-or `--delete-data` removes them.
+`--keep-data` also deletes the member id file, so a later `account remove --delete-data` on that profile refuses: it
+no longer knows whose copy to delete. To delete the kept copy, run `lnkd personal session start` again with a token
+of the same LinkedIn member, then `lnkd personal account remove --delete-data`.
+
+While a sync round runs, LinkedIn's raw snapshot pages wait in the state folder, in
+`checkpoints/personal/sync-pages/`, one file per page, readable by you only. The round's position is beside them in
+`checkpoints/personal/sync.json`. When the round's last page is in, the pages become records in the store and the
+folder is removed. `account remove` deletes the whole `checkpoints/personal` folder, with `--delete-data` and with
+`--keep-data`, so no raw page stays behind. A round of another LinkedIn member is dropped at the next sync, and pages
+that an earlier version of `lnkd` kept in the store are deleted at the member's next sync.
 
 `LNKD_TOKEN` is for CI only. When it is set, it wins over the keyring and the file, and it serves every profile.
-`session end` does not clear it: unset the variable yourself, and revoke the token on LinkedIn.
+`session end` does not clear it: unset the variable yourself, and remove the app on LinkedIn.
 
 `lnkd personal mcp serve --http` listens on `127.0.0.1` only, for browser apps that reach it through your own
 tunnel. Each app logs in with a one-time code, and the server keeps a hash of each login it gives, in the state

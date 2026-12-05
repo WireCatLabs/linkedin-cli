@@ -22,7 +22,16 @@ secretGroup = 1
 entropy = 3.5
 keywords = ["1//"]
 
-# No rule for LinkedIn's member access token: LinkedIn publishes no format for it (its OAuth pages call it a string),
-# so a pattern would be a guess that either misses real tokens or flags ordinary text. gitleaks' default rules still
-# catch a LinkedIn app's client id next to the word "linkedin" (linkedin-client-id), and a client secret assigned to a
-# key-like name (generic-api-key); checked 2026-12-01. The test token (FAKE_TOKEN) is spelled to pass every rule.
+# LinkedIn calls its member access token a string, so this too is the observed format, not a promised one: its OAuth
+# guide's samples (the token AQUvlL_…, the code AQTQ…) start with AQ, and it gives the length as about 500 characters,
+# up to 1000 (https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow, 2026-12-05).
+# 300 characters and the entropy keep ordinary text out. gitleaks' default rules also catch a LinkedIn app's client id
+# next to the word "linkedin" (linkedin-client-id) and a client secret assigned to a key-like name (generic-api-key).
+# The test token (FAKE_TOKEN) is spelled to pass every rule.
+[[rules]]
+id = "linkedin-member-access-token"
+description = "LinkedIn member access token"
+regex = '''(?:^|[^A-Za-z0-9_-])(AQ[A-Za-z0-9_-]{300,})'''
+secretGroup = 1
+entropy = 4.0
+keywords = ["AQ"]

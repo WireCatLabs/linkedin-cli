@@ -49,9 +49,19 @@ it("--dry-run previews a write without making it", async () => {
 })
 
 it("config set and unset change one setting and put it back", async () => {
+  const limit = async (scope: string[]) =>
+    JSON.parse((await ran(["personal", "config", "show", ...scope, "--json"])).out).item.settings.find(
+      ({ setting }: { setting: string }) => setting === "limit",
+    )?.value
   for (const scope of [[], ["--defaults"], ["--personal"], ["--bot"]]) {
-    expect((await ran(["personal", "config", "set", "limit", "7", ...scope, "--json"])).code).toBe(0)
-    expect((await ran(["personal", "config", "unset", "limit", ...scope, "--json"])).code).toBe(0)
+    const shown = scope.includes("--bot") ? ["--bot"] : []
+    try {
+      expect((await ran(["personal", "config", "set", "limit", "7", ...scope, "--json"])).code).toBe(0)
+      expect(await limit(shown)).toBe(7)
+    } finally {
+      expect((await ran(["personal", "config", "unset", "limit", ...scope, "--json"])).code).toBe(0)
+    }
+    expect(await limit(shown)).toBe(20)
   }
 })
 

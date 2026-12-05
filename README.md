@@ -78,7 +78,7 @@ then `node dist/bin/lnkd.js doctor`.
 an account, and none is ever assumed. You need Node.js 22.16 or a later 22.x, or 24 or later. `lnkd doctor` needs no
 network and shows what is set up.
 
-To search the copy, use [WireCat's search](https://wirecat.dev/en/docs/search): `wcat search all '<a few words>'`.
+To search the copy, use [WireCat's search](https://wirecat.dev/en/docs/search): `wcat search all 'Anna offer'`.
 `lnkd` has no search of its own.
 
 ### Get your LinkedIn token
@@ -161,7 +161,8 @@ run. More: [settings](https://github.com/WireCatLabs/linkedin-cli/blob/main/docs
 ## Security
 
 The token is in the system keyring, and the copy is in the WireCat store on this computer. To delete the copy, run
-`lnkd personal account remove --delete-data`, and revoke the token in your LinkedIn app as well.
+`lnkd personal account remove --delete-data`. To end the token on LinkedIn, remove your app under
+[Permitted Services](https://www.linkedin.com/psettings/permitted-services).
 
 More: [security](https://github.com/WireCatLabs/linkedin-cli/blob/main/docs/security.md) · Report a vulnerability:
 [SECURITY.md](https://github.com/WireCatLabs/linkedin-cli/blob/main/SECURITY.md)
@@ -194,3 +195,12 @@ LinkedIn's three reads, never LinkedIn itself. The design is in
 [docs/dev/DESIGN.md](https://github.com/WireCatLabs/linkedin-cli/blob/main/docs/dev/DESIGN.md), and the working rules
 are in [AGENTS.md](https://github.com/WireCatLabs/linkedin-cli/blob/main/AGENTS.md). Published as
 [@wirecat/linkedin-cli](https://www.npmjs.com/package/@wirecat/linkedin-cli).
+
+## Part of WireCat
+
+`lnkd` is one of the [WireCat](https://wirecat.dev) tools: open-source, local-first command-line tools that give AI
+agents your context from messengers, mail, calendars, trackers and documents. Each one works on its own.
+
+## License
+
+[Apache 2.0](https://github.com/WireCatLabs/linkedin-cli/blob/main/LICENSE)

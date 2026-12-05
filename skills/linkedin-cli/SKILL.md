@@ -30,8 +30,10 @@ profile yourself: run the command without one and ask the owner which of the lis
 1. How far the copy is: `lnkd <profile> status --json` (`state`, `done` of `total` pages, `last_sync`). No LinkedIn
    call.
 2. Bring it up to date: `lnkd <profile> sync --json`. A run that stops before its end answers `state: "partial"` with
-   `next`: run that same command again, never with `--rescan`, which starts the round over. The copy changes only
-   when every page of the round is in.
+   `next`: run that same command again, never with `--rescan`, which starts the round over. No `next` and the issue
+   `sync.no-progress`: the run read no page; run it again with a longer `--timeout`. `restarted: true`: LinkedIn
+   rebuilt its snapshot and the round started over; nothing to fix. The copy changes only when every page of the
+   round is in.
 3. Then search with `wcat search all '<words>'`.
 4. Live, without the copy: one page of one domain with `lnkd <profile> api member-snapshot-data --domain INBOX
    --start 0 --json`, raising `--start` until the reason is `snapshot.no-data`; the last 28 days' changes with

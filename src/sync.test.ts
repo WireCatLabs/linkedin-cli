@@ -405,11 +405,37 @@ it("sync runs in a recorded run named after it, and ends in timeout when LinkedI
   const runId = (recorded.json().meta as { run_id: string }).run_id
   const shown = await runCli(["runs", "show", runId, "--json"], profile)
   expect(shown.json().item).toMatchObject({ command: "sync" })
+  expect(shown.out).not.toContain(FAKE_TOKEN)
   const silent = await runCli(["--timeout", "200ms", "personal", "sync", "--json"], {
     ...profile,
     service: { fetch: neverAnswers },
   })
   expect(silent.json()).toMatchObject({ error: { code: "timeout" } })
+})
+
+it("a message LinkedIn sends in a page lnkd cannot read never reaches the error or the run record", async () => {
+  const profile = await signedInProfile()
+  const marker = "acme-test-private-words"
+  const broken: SnapshotPage = { domain: "INBOX", rows: [JSON.parse(`{"CONTENT":"${marker}","FOLDER":7}`)] }
+  const ran = await runCli(["--record", "personal", "sync", "--json"], {
+    ...profile,
+    service: fakeLinkedIn({ pages: [broken] }),
+  })
+  expect(ran.json()).toMatchObject({ error: { reason: "snapshot.unreadable" } })
+  expect(`${ran.out}${ran.err}`).not.toContain(marker)
+  const runs = await runCli(["runs", "list", "--json"], profile)
+  expect(runs.out).not.toContain(marker)
+  expect(runs.out).not.toContain(FAKE_TOKEN)
+})
+
+it("--offline refuses sync and the api group before any request", async () => {
+  const profile = await signedInProfile()
+  for (const words of [["sync"], ["api", "member-snapshot-data", "--domain", "INBOX"]]) {
+    const service = fakeLinkedIn()
+    const refused = await runCli(["--offline", "personal", ...words, "--json"], { ...profile, service })
+    expect(refused.code, refused.out).not.toBe(0)
+    expect(service.calls).toEqual([])
+  }
 })
 
 it("status before any sync says so and names sync as the next step, without calling LinkedIn", async () => {
@@ -479,6 +505,20 @@ it("account remove --dry-run changes nothing; --keep-data forgets the round but 
   expect(existsSync(checkpointOf(profile))).toBe(false)
   expect(existsSync(stagedOf(profile))).toBe(false)
   expect(await storedRecords(profile.env)).toEqual(records)
+})
+
+it("after --keep-data, the copy is deleted by signing in as the same member again and --delete-data", async () => {
+  const profile = await signedInProfile()
+  expect((await sync(profile)).code).toBe(0)
+  expect((await runCli(["personal", "account", "remove", "--keep-data", "--yes", "--json"], profile)).code).toBe(0)
+  const refused = await runCli(["personal", "account", "remove", "--delete-data", "--yes", "--json"], profile)
+  expect(refused.code).not.toBe(0)
+  expect((await storedRecords(profile.env)).length).toBeGreaterThan(0)
+  const again = await runCli(["personal", "session", "start", "--json"], { ...profile, stdin: FAKE_TOKEN })
+  expect(again.code, again.err).toBe(0)
+  const removed = await runCli(["personal", "account", "remove", "--delete-data", "--yes", "--json"], profile)
+  expect(removed.code, removed.err).toBe(0)
+  expect(await storedRecords(profile.env)).toEqual([])
 })
 
 it("a repeat sync of the same snapshot changes nothing in the store", async () => {
