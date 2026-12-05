@@ -57,7 +57,7 @@ keep this profile's LinkedIn access token in the OS keyring
 
 ### `lnkd session start`
 
-sign this profile in: the LinkedIn access token is asked hidden or read from stdin, never taken as an argument, checked with LinkedIn, and only then kept in the keyring, or in a private file. Only for LinkedIn members in the EEA and Switzerland: an access token from your own LinkedIn app with the Member Data Portability API (Member), scope r_dma_portability_self_serve.
+sign this profile in: the LinkedIn access token is asked hidden or read from stdin, never taken as an argument, checked with LinkedIn, and only then kept in the keyring, or in a private file. an access token from your own LinkedIn app with the Member Data Portability API (Member), scope r_dma_portability_self_serve
 
 **Changes something on this computer only.**
 
@@ -87,7 +87,7 @@ lnkd session status [options]
 
 ### `lnkd session end`
 
-forget this profile's token on this computer; the token itself stays valid in LinkedIn. It leaves your LinkedIn app and its token as they are; revoke the token on LinkedIn to end it there.
+forget this profile's token on this computer; the token itself stays valid in LinkedIn. It leaves your LinkedIn app and its token as they are. To end the token on LinkedIn, remove your app under Permitted Services: https://www.linkedin.com/psettings/permitted-services
 
 **Changes something on this computer only.**
 
@@ -120,9 +120,9 @@ lnkd sync [options]
 | Option | What it does |
 |---|---|
 | `--rescan` | start the snapshot over from its first page, dropping a round in progress. |
-| `--max-pages <pages>` | at most this many snapshot pages in this run. |
+| `--max-pages <pages>` | at most this many new snapshot pages in this run. |
 
-**Returns:** linkedin sync — profile, account, state, progress, round, stopped, synced, receipt, and 1 more; every field: lnkd commands info sync
+**Returns:** linkedin sync — provider, profile, account, state, complete, stopped, progress, round_started_at, and 4 more; every field: lnkd commands info sync
 
 **Example:** `lnkd personal sync`, `lnkd personal sync --max-pages 10 --json`, `lnkd personal sync --rescan`
 

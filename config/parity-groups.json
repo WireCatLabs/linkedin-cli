@@ -4,5 +4,11 @@
     "members": ["lnkd", "tg", "max", "wcat", "drive", "zm", "wa"],
     "covers": ["commands", "upgrade"],
     "differences": []
+  },
+  {
+    "name": "shared-roots",
+    "members": ["lnkd", "tg", "max", "drive", "zm", "wa", "wordpress"],
+    "covers": ["commands", "doctor", "skill", "mcp", "upgrade"],
+    "differences": []
   }
 ]

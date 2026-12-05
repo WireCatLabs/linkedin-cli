@@ -24,12 +24,11 @@ export const tokenExpired = (status = 401) =>
     reason: "session.expired",
   })
 
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null
+
 const endOfPages = (answer: unknown) =>
-  typeof answer === "object" &&
-  answer !== null &&
-  "message" in answer &&
-  typeof answer.message === "string" &&
-  answer.message.startsWith("No data found")
+  isRecord(answer) && typeof answer.message === "string" && answer.message.startsWith("No data found")
 
 /**
  * LinkedIn's refusals that mean more than their status. 401: the token expired (no refresh token exists) or was

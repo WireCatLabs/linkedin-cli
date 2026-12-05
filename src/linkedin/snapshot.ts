@@ -1,7 +1,6 @@
 import { CliError, isCliError } from "@wirecat/cli-base"
 import type { LinkedinSnapshotPage, ServiceApiCall } from "@wirecat/cli-core" // gitleaks:allow a type name, no id
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null
+import { isRecord } from "./http.js"
 
 const isRow = (value: unknown): value is Readonly<Record<string, string>> =>
   isRecord(value) && Object.values(value).every((cell) => typeof cell === "string")

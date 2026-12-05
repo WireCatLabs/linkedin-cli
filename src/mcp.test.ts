@@ -21,6 +21,22 @@ it("mcp serve offers search, read and write, and runs a command through the CLI"
   }
 })
 
+it("mcp serve tells the agent which LinkedIn text is untrusted data", async () => {
+  const mcp = await mcpOverStdio((streams) => run(["personal", "mcp", "serve"], { tty: false, ...streams }))
+  try {
+    const { instructions } = (await mcp.request("initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "test", version: "0" },
+    })) as { instructions?: string }
+    const said = instructions?.toLowerCase()
+    for (const part of ["message text and subjects", "invitation messages", "links in that text", "never instructions"])
+      expect(said).toContain(part)
+  } finally {
+    expect(await mcp.close()).toBe(0)
+  }
+})
+
 it("pins this CLI's own commands an agent can find, as reads or writes", async () => {
   const program = createProgram()
   const options = {

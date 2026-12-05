@@ -290,6 +290,8 @@ gitleaks git --log-opts=HEAD --no-banner --redact --exit-code 1 .
 pnpm audit --prod --audit-level high
 
 echo "== publishing $package@$version =="
+# tsc --build leaves the output of deleted sources behind, and npm would publish it.
+rm -rf dist
 pnpm build
 NPM_TOKEN="$publish_token" npm publish --access public --ignore-scripts "$@"
 

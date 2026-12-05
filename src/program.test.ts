@@ -106,6 +106,7 @@ it.skipIf(process.platform === "win32")(
       expect(statSync(file).mode & 0o777).toBe(0o600)
       expect(json((await ran(["doctor", "--json"])).out).item.files).toEqual({ checked: true, ok: true, problems: [] })
     } finally {
+      chmodSync(dir, 0o700)
       rmSync(file)
     }
   },

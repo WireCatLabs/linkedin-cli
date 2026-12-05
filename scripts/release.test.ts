@@ -23,7 +23,7 @@ const stub = (dir: string, name: string, body: string) => {
 
 // npm has 0.1.2, so bin/release raises the version through a pull request. gh refuses to open it, which stops the run
 // right after the release branch is pushed, before anything could publish.
-const raised = (fragment: string, dated = "", releaseCheck = "", liveChecked = false) => {
+const raised = (fragment: string, dated = "", releaseCheck = "", liveChecked = false, changedSince = false) => {
   const work = mkdtempSync(join(tmpdir(), "release-level-"))
   dirs.push(work)
   const origin = join(work, "origin.git")
@@ -69,6 +69,11 @@ const raised = (fragment: string, dated = "", releaseCheck = "", liveChecked = f
     execFileSync("node", [devBin, "live", "record", "--script", "bin/live"], { cwd: repo })
     git(repo, "add", "-A")
     git(repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "live check")
+  }
+  if (changedSince) {
+    writeFileSync(join(repo, "src/index.ts"), "export const changed = 1\n")
+    git(repo, "add", "-A")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "change")
   }
   git(repo, "tag", "v0.1.2")
   git(repo, "push", "-q", "origin", "main", "v0.1.2")
@@ -164,8 +169,16 @@ it("leaves the tests to release.yml and runs the other checks before it starts t
   expect(pnpmCalls()).not.toContain("release:check")
 })
 
-it("stops a raised version that has no live check of its own before it starts the release run", () => {
-  const { run, ghCalls } = raised("### Removed\n\n- **Pages.** Pages are no longer written.\n", "", "pnpm lint", true)
+it("lets a raise that changed only the number pass on the earlier version's live check", () => {
+  const { run } = raised("### Removed\n\n- **Pages.** Pages are no longer written.\n", "", "pnpm lint", true)
+  expect(run.stdout).toContain("publishing 0.2.0 instead")
+  expect(run.stdout).toContain("by 0.1.2's record: only the version number changed since")
+  expect(run.stdout).toContain("== checks for 0.2.0 ==")
+})
+
+it("stops a raised version whose code changed since its live check before it starts the release run", () => {
+  const fragment = "### Removed\n\n- **Pages.** Pages are no longer written.\n"
+  const { run, ghCalls } = raised(fragment, "", "pnpm lint", true, true)
   expect(run.stdout).toContain("publishing 0.2.0 instead")
   expect(run.stderr).toContain("no live check recorded for 0.2.0")
   expect(run.status).not.toBe(0)
