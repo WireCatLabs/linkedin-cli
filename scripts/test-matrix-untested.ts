@@ -59,6 +59,50 @@ export const UNTESTED: { command: string; option?: string; reason: string }[] = 
 
 const SHARED_STORE =
   "cli-core's createProgram mounts it on every CLI (cli-core #3525); its program, store-migrate and store tests drive it"
+const SHARED_READS =
+  "a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); " +
+  "src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, " +
+  "with no LinkedIn call"
+const SHARED_READ_OPTIONS: [command: string, options: string[]][] = [
+  ["chats list", ["--limit", "--page", "--all"]],
+  ["messages list", ["--cursor"]],
+  ["messages show", [""]],
+  [
+    "messages context",
+    [
+      "",
+      "--thread",
+      "--thread-hops",
+      "--thread-messages",
+      "--thread-bytes",
+      "--thread-within",
+      "--before-n",
+      "--after-n",
+    ],
+  ],
+  [
+    "search messages",
+    [
+      "--thread",
+      "--thread-hops",
+      "--thread-messages",
+      "--thread-bytes",
+      "--thread-within",
+      "--source",
+      "--limit",
+      "--page",
+      "--newest",
+      "--exact",
+      "--context",
+      "--discover",
+      "--timezone",
+      "--saved",
+    ],
+  ],
+]
+for (const [command, options] of SHARED_READ_OPTIONS)
+  for (const option of options) UNTESTED.push({ command, ...(option ? { option } : {}), reason: SHARED_READS })
+
 UNTESTED.push(
   { command: "store info", reason: SHARED_STORE },
   { command: "store recover", reason: SHARED_STORE },

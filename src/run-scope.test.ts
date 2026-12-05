@@ -26,6 +26,9 @@ describe("each remote command runs inside cli-core's run", () => {
       sync:
         "needs the member session start records in the state folder, which each case here replaces; sync.test.ts " +
         "checks its recorded run and its timeout",
+      "search messages":
+        "reads only the local store and never LinkedIn (cli-core labels it remote so its search is recorded); it " +
+        "needs a profile session start made, which each case here replaces; src/messages.test.ts runs it",
     },
     answering: () => ({ keyring: signedIn(), fetch: fakeLinkedIn().fetch, stdin: stdin() }),
     silent: () => ({ keyring: signedIn(), fetch: neverAnswers, stdin: stdin() }),

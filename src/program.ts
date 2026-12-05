@@ -8,6 +8,7 @@ import {
   configCommand,
   createProgram as createSharedProgram,
   type FirstScreen,
+  importedReadCommands,
   outputFor,
   ProfileTokenStore,
   type ProgramDefinition,
@@ -27,6 +28,10 @@ import { statusCommand } from "./commands/status.js"
 import { syncCommand } from "./commands/sync.js"
 import { configuration } from "./config.js"
 import { IDENTITY, PACKAGE, SERVICE, SKILL } from "./identity.js"
+import { refuseWithoutMessages } from "./messages-permission.js"
+import { PROVIDER } from "./provider.js"
+
+const messagesGuard = refuseWithoutMessages(configuration.resolveSettings)
 
 const update = appUpdate({
   packageName: PACKAGE,
@@ -57,8 +62,10 @@ const mcpCommand = () =>
 
 const FIRST_SCREEN: FirstScreen = {
   can: [
-    { command: "sync", does: "copy LinkedIn's whole snapshot of your data; searchable with wcat" },
+    { command: "sync", does: "copy fresh messages and LinkedIn's whole snapshot of your data" },
     { command: "status", does: "the last sync and its rows per domain" },
+    { command: "chats list", does: "your conversations, from the copy" },
+    { command: "search messages", does: "find messages by words, from:, chat:, date:" },
     { command: "api member-snapshot-data", does: "one page of one domain: --domain INBOX, CONNECTIONS, …" },
     { command: "api member-change-logs", does: "what changed in the last 28 days" },
     { command: "api member-authorizations", does: "whose token it is, and when they consented" },
@@ -78,10 +85,14 @@ export const definition = (): ProgramDefinition => ({
   commands: () => [
     commandsCommand(IDENTITY),
     sessionCommand(),
-    syncCommand(),
+    syncCommand().hook("preAction", messagesGuard),
     statusCommand(),
+    // None of its own: cli-core then reads the member `session start` recorded, the account sync writes under.
+    ...importedReadCommands({ app: IDENTITY, provider: PROVIDER.name, configuration, accountOf: () => undefined }).map(
+      (group) => group.hook("preAction", messagesGuard),
+    ),
     accountCommand(),
-    apiCommand(),
+    apiCommand().hook("preAction", messagesGuard),
     ...postsCommands(),
     appDoctorCommand(IDENTITY, configuration, { packageName: PACKAGE }),
     skillCommand(IDENTITY, SKILL),

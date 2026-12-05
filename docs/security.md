@@ -20,7 +20,13 @@ app under Settings & Privacy, Data privacy,
 - the member id `session start` recorded for the profile, in the state folder's `accounts/personal.json` (readable
   by you only). `sync` and `status` use it to find the profile's copy;
 - what `lnkd personal sync` copied into the shared WireCat store: your messages, connections, invitations and profile
-  as LinkedIn's snapshot had them.
+  as LinkedIn's snapshot had them, the fresh messages of LinkedIn's changelog, and the changelog's bookkeeping
+  (its position, the LinkedIn member ids it has tied to profile pages, the ids of messages it has finished; no
+  message text).
+
+Something you delete on LinkedIn leaves the copy too. A fresh message goes at the next changelog read that brings
+its deletion. Anything else goes once two whole snapshot rounds in a row no longer list it, so a snapshot LinkedIn
+cut short deletes nothing. Until then it stays in the copy.
 
 To delete both, run `lnkd personal account remove --delete-data`. It signs the profile out, deletes the member id
 file and the profile's settings, and deletes the profile's records from the store. `--dry-run` lists what it would

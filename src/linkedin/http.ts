@@ -17,6 +17,7 @@ const NEW_TOKEN =
   "make a new token in LinkedIn's OAuth Token Generator (scope r_dma_portability_self_serve) and run session start again"
 
 const SNAPSHOT: OperationId = "memberSnapshotData"
+const CHANGES: OperationId = "memberChangeLogs"
 
 export const tokenExpired = (status = 401) =>
   new CliError("authentication_error", `LinkedIn refused the token: it expired or was revoked; ${NEW_TOKEN}`, {
@@ -60,10 +61,14 @@ export const NOT_ENABLED =
   "try again in a few hours"
 
 /**
- * For a snapshot read after memberAuthorizations took the same token: a 401 on the first page is not an expiry. A new
- * app's data reads answer 401 for hours after the consent while memberAuthorizations already answers.
+ * For a snapshot or changelog read after memberAuthorizations took the same token: a 401 is not an expiry. A new app's
+ * data reads answer 401 for hours after the consent while memberAuthorizations already answers.
  */
 export const syncFailure = (status: number, answer: unknown, operation: ManifestOperation): CliError | undefined =>
-  status === 401 && operation.id === SNAPSHOT
-    ? new CliError("provider_unavailable", NOT_ENABLED, { status, retryable: true, reason: "snapshot.not-enabled" })
+  status === 401 && (operation.id === SNAPSHOT || operation.id === CHANGES)
+    ? new CliError("provider_unavailable", NOT_ENABLED, {
+        status,
+        retryable: true,
+        reason: operation.id === SNAPSHOT ? "snapshot.not-enabled" : "changes.not-enabled",
+      })
     : linkedinFailure(status, answer, operation)

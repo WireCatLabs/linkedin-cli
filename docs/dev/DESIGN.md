@@ -141,17 +141,62 @@ Languages: en, ru, es.
   whose `total` differs from the first page's does not stop the round: the docs give no rule for either, and failing
   would stop every sync for good. Both make the round **unsteady** (`snapshot.unsteady` in the answer's issues):
   its records are imported, but it is not complete. In the capture `total` stayed 46 on all 46 pages and the end
-  came at 46. A round is complete only when its paging was steady and the import refused nothing; only then is it
-  saved as the last sync, the mark cli-core#3631's sweep of records gone from a whole snapshot will need.
+  came at 46. A round is complete only when its paging was steady and the import refused nothing; only such a round
+  is saved as the last sync. One that also had no restart is saved `whole`, which the deletion rule below needs.
 - **A 401 on the first page after `memberAuthorizations` took the token is `snapshot.not-enabled`**, not
   `session.expired`: LinkedIn refuses a new app's data reads for hours after the consent (see
   [troubleshooting](../troubleshooting.md)), while `memberAuthorizations` answers at once. A 401 once a page of the
   round answered is `session.expired`.
-- **Records gone from a newer snapshot stay in the store for now.** cli-core's records import has no "this is the
-  whole list, mark the rest deleted" mode; lnkd does not write one of its own (WC-ARCH-5); it waits for
-  cli-core#3631. `paging.total` cannot prove a round whole: LinkedIn's docs say it may count too few. The resume
-  check above catches a snapshot rebuilt between two runs at the page where the round goes on; a change only in
-  pages already staged and not in the last one is not caught.
+- **Records gone from a newer snapshot are deleted by cli-core's sweep, only after two whole rounds agree.**
+  `ingestLinkedin`'s `complete: { since: <round start> }` (cli-core#3631, store v90) deletes a record no file of the
+  round lists any more, per file, and holds a file that would lose more than half of ten or more records, or all
+  of them (`receipt.sweep.units[].held`); `sync --allow-deletions <count>` maps to its `allowDeletions`. lnkd passes
+  `complete` only when (`deletionsFor` in `src/sync.ts`): this round is whole (read to "No data found" in one round,
+  steady paging, no restart in this run or an earlier one); the last saved round was whole too; and every row of
+  that round is in this one. Rows are compared by a short hash per row (`src/round-rows.ts`, no text), kept in
+  `round-rows.json` beside the checkpoint, so a table cut short while new rows arrived still holds. A file LinkedIn
+  cuts short below cli-core's hold (24 of 40 rows) would otherwise delete real records; a row that is really gone
+  is missing from the next round too and goes then. Two rounds cut short at the same rows look like a real deletion:
+  the rule cannot tell them apart. An edited row (a connection's new job) also counts as missing for one round,
+  so a busy profile may hold deletions often; comparing the record ids the sweep deletes would avoid that, but
+  cli-core does not export its converter's ids yet. A first round, a partial run, an unsteady or restarted round never deletes. The
+  answer says why in `deletions.held` (`first-round`, `not-whole`, `previous-not-whole`, `rows-missing` with
+  `missing`, rows per domain). Records the
+  changelog wrote carry no file, so the sweep never takes them. `paging.total` cannot prove a round whole:
+  LinkedIn's docs say it may count too few. The resume check above catches a snapshot rebuilt between two runs at
+  the page where the round goes on; a change only in pages already staged and not in the last one is not caught.
+- **A new round at most once a day.** A finished round less than 24 hours old and no round in progress: `sync`
+  reads no snapshot page, answers `snapshot: "skipped"` with `next_snapshot_at`, and gives no `next` step. A round
+  in progress always goes on; `--rescan` starts one now (owner's NEED-3004 A).
+- **Fresh messages from the changelog.** `sync` reads `memberChangeLogs` before the snapshot, at most once an hour
+  per profile (LinkedIn's advice, NEED-3004 A): `count=10`, `startTime=<last processedAt>` (`0` the first time,
+  which the owner's capture of 2026-12-03 answered 200), at most 30 pages; LinkedIn's `startTime` is inclusive, so
+  the ids at the cursor's instant are kept and skipped. The cursor, those ids, the read time, the URN map and the
+  finished ids live in the store's sync state under `changes`. Only `messages` events become records, as
+  `linkedin-live:<resourceId>` in the snapshot's thread (the thread URN's suffix is the snapshot's CONVERSATION
+  ID): a CREATE inserts, an UPDATE replaces the text of a record lnkd holds, a DELETE deletes it. Of one
+  `activityId` the latest processed wins; a FAILURE alone, another resource, or a field LinkedIn could not process
+  is counted and skipped. An UPDATE of a message only the snapshot holds waits for the next snapshot. A changelog
+  failure (429, 401 before LinkedIn enables it) is an issue of the answer, and the snapshot part still runs.
+- **One message, two sources.** No id is shared: the snapshot's message id is a hash with the sender's profile URL,
+  which an event lacks. The twin rule: same thread, same direction, same text after whitespace folding, the
+  snapshot's DATE within 10 minutes of the event's `capturedAt` (LinkedIn's advice; provisional until the owner's
+  probe step C7), nearest first, each snapshot message paired once. A fresh message whose twin the store already
+  holds is not written; after each round the fresh records whose twin arrived are deleted. Their ids are kept for
+  28 days (the changelog's reach), so a late UPDATE or a replay cannot bring them back. A round that found no owner
+  reads every message as incoming, so it replaces nothing (`snapshot.no-owner`); lnkd knows it only from the
+  converter's issue text.
+- **Senders the changelog names by URN.** cli-core names a sender only through a person record, so an inbound fresh
+  message of a URN lnkd cannot tie to a profile page gets a person record `linkedin-member:<urn>` named
+  "LinkedIn member #n" (owner's NEED-3003 A with a number per URN, never reused, so two people never merge). A URN
+  is tied to a profile page by an exact twin, or by a snapshot thread with exactly one other person; a URN seen with
+  two pages is never tied again. Once tied, its fresh messages name the snapshot's person and the placeholder record
+  is deleted. A deleted placeholder's person entity stays in the store, flagged for the owner, as cli-core keeps an
+  entity an import made.
+- **One `messages` permission key.** cli-core checks one key per command path; `deny messages` already stops
+  `messages …` and `search messages`. A `preAction` hook (`src/messages-permission.ts`) stops `chats list|show`,
+  `sync`, `api member-snapshot-data` and `api member-change-logs` too, on the CLI and over MCP; `alsoChecks` names
+  the key for `--dry-run` and discovery (WC-PERM-4, review SEC-2).
 - **A refused row keeps the round from the last-sync mark.** The sync answers `complete: false` with the refusal as
   an issue and does not save the round as the last sync. Since cli-core 3.13 a large table is fitted to the store's
   limit (cli-core#3638) instead of refused.
@@ -161,6 +206,10 @@ Languages: en, ru, es.
   deletes only the token. LinkedIn offers no revoke call for this token: the member removes the app under
   [Permitted Services](https://www.linkedin.com/psettings/permitted-services), which `session end` and the security
   page name. cli-core's `account remove` answer has no place for such a note.
+- **Message reads.** cli-core's `importedReadCommands` mounts `chats list|show`, `messages list|show|context` and
+  `search messages` over the store, with cli-core's shared words (NEED-3005 A); nothing in them connects or writes.
+  Its account is the member `session start` recorded, through cli-core's own fallback. They belong to the data
+  portability profile; on a posting profile they read that author's account, which holds no messages.
 
 ## Posts
 
@@ -188,8 +237,7 @@ adapter (`src/linkedin/posts.test.ts`).
 
 ## Not built yet
 
-The read commands and MCP over the copy (slice 3); the agent skill is in `skills/linkedin-cli/`. The changelog
-(`memberChangeLogs`) is not used: its message events name people by URN, the snapshot by profile URL.
+Changelog events of other resources (invitations, posts, profile edits) are counted and dropped.
 
 ## Open questions for the owner
 

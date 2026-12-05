@@ -26,6 +26,7 @@ export const runCli = async (
     env,
     answer,
     sleep = async () => {},
+    now,
   }: {
     service?: { fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response> }
     keyring?: KeyringStore
@@ -34,6 +35,8 @@ export const runCli = async (
     /** The owner's answer to a question; cli-core never asks under --json, so a test of `ask` leaves it out. */
     answer?: (question: string) => string | null
     sleep?: SleepLike
+    /** The clock of sync's hourly and daily waits. */
+    now?: () => Date
   } = {},
 ): Promise<Ran> => {
   const out: string[] = []
@@ -44,6 +47,7 @@ export const runCli = async (
     keyring,
     fetch: service.fetch,
     sleep,
+    ...(now ? { now } : {}),
     ...(env ? { env: { ...process.env, ...env } } : {}),
     ...(answer ? { answer } : {}),
     ...(stdin === undefined ? {} : { stdin: Object.assign(Readable.from([stdin]), { isTTY: false }) }),

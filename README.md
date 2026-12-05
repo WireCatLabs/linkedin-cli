@@ -70,6 +70,7 @@ npm install -g @wirecat/linkedin-cli
 lnkd personal session start      # shows the setup steps, asks for the token and checks it
 lnkd personal sync               # copies your LinkedIn snapshot into the local store
 lnkd personal status             # how far the copy is, without calling LinkedIn
+lnkd personal chats list         # your conversations, from the copy on this computer
 ```
 
 Until the first release is on npm, build it from source: clone this repository, run `pnpm install` and `pnpm build`,
@@ -79,8 +80,10 @@ then `node dist/bin/lnkd.js doctor`.
 an account, and none is ever assumed. You need Node.js 22.16 or a later 22.x, or 24 or later. `lnkd doctor` needs no
 network and shows what is set up.
 
-To search the copy, use [WireCat's search](https://wirecat.dev/en/docs/search): `wcat search all 'Anna offer'`.
-`lnkd` has no search of its own.
+To read the copy, use `lnkd personal chats list`, `lnkd personal messages list <chat>` and
+`lnkd personal search messages 'from:anna offer'`. They read only this computer and never call LinkedIn.
+[WireCat's search](https://wirecat.dev/en/docs/search) finds the same messages next to your mail and chats:
+`wcat search all 'Anna offer'`.
 
 ### Get your LinkedIn token
 
@@ -129,7 +132,11 @@ More: [agents and MCP](https://github.com/WireCatLabs/linkedin-cli/blob/main/doc
 ## What it can do
 
 - **Sign in and out.** `session start`, `session status` and `session end`.
-- **Copy your data.** `sync` reads LinkedIn's snapshot of your data, and `status` shows how far it got.
+- **Copy your data.** `sync` reads fresh messages from LinkedIn's changelog and LinkedIn's snapshot of your data,
+  and `status` shows how far it got.
+- **Read your messages.** `chats list`, `chats show`, `messages list <chat>`, `messages show`, `messages context` and
+  `search messages <query>` read the copy on this computer, with the same words and filters as the other WireCat
+  messenger tools: `from:me`, `-from:me`, `chat:"Anna Example"`, `date:>=7d`.
 - **Call the API directly.** `api member-authorizations`, `api member-snapshot-data --domain PROFILE` and
   `api member-change-logs` return LinkedIn's own answers.
 - **Remove an account.** `account remove --delete-data` signs out and deletes the profile's copy.
@@ -196,12 +203,25 @@ of your data. LinkedIn may limit or close an app that breaks its terms.
 
 `sync` reads LinkedIn's whole snapshot of your data, page by page, and writes it into the shared WireCat store on this
 computer. A run that nears its deadline stops, keeps the pages it read and says so. Run it again and it goes on from
-there. `--rescan` starts over. The same snapshot twice changes nothing.
+there. The same snapshot twice changes nothing. A new snapshot round starts at most once a day. `--rescan` starts one
+now.
 
-`status` shows how far the sync is and the last whole sync, without calling LinkedIn.
+LinkedIn's snapshot can lag a day or more behind. So `sync` also reads LinkedIn's changelog, at most once an hour as
+LinkedIn asks, and a new message is in the copy within about an hour. Such a message stays on its own until the
+snapshot brings the same one, and then the snapshot's copy replaces it. The changelog names the sender by an id, not
+by name. Until `lnkd` can tie that id to a person, the sender shows as "LinkedIn member #1", "#2" and so on. Each
+person keeps their own number, so two people never look like one. After the next snapshot round the real name
+replaces the number.
 
-LinkedIn does not say how soon a new message reaches the snapshot. Something you delete on LinkedIn stays in the
-store. A later sync adds and updates, but does not mark as deleted what the snapshot no longer has.
+`status` shows how far the sync is, the last whole sync and the fresh messages that wait for the snapshot, without
+calling LinkedIn.
+
+Something you delete on LinkedIn goes from the copy too, but only after two whole snapshot rounds in a row agree. A
+round counts as whole when it was read to LinkedIn's end in one go, with steady paging and no restart. If a row of
+the round before is missing, nothing is deleted in that round, even when new rows came in, because a table LinkedIn
+cut short looks the same. The next whole round that still lacks the row deletes it. The sync answer says what was deleted and why a
+round deleted nothing. When the store holds back a table that would lose more than half of its rows,
+`sync --allow-deletions <count>` lets that many go.
 
 ## What it never does
 
@@ -215,7 +235,11 @@ store. A later sync adds and updates, but does not mark as deleted what the snap
 ## Settings and permissions
 
 `lnkd personal config show` prints the profile's settings, and the profile's permissions decide what an agent may
-run. More: [settings](https://github.com/WireCatLabs/linkedin-cli/blob/main/docs/configuration.md)
+run. `lnkd personal config set permissions.messages deny` stops every command that reads or fetches your messages:
+`chats`, `messages`, `search messages`, `sync`, `api member-snapshot-data` and `api member-change-logs`.
+For `chats`, `sync` and the two api reads only `deny` counts. `wcat` reads the same store, so `wcat search all`
+still finds messages: set its own permissions too.
+More: [settings](https://github.com/WireCatLabs/linkedin-cli/blob/main/docs/configuration.md)
 
 ## Security
 

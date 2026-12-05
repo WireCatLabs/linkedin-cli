@@ -1,6 +1,6 @@
 ---
 name: linkedin-cli
-description: Read the owner's own LinkedIn data with lnkd, the WireCat CLI - messages, connections, invitations and profile through LinkedIn's official data portability API, with JSON answers. Also drafts a post for the owner to publish. Searches start with `wcat search all` once lnkd has synced; lnkd's live api reads are the fallback. Use when a task needs the owner's LinkedIn data or a LinkedIn post.
+description: Read the owner's own LinkedIn data with lnkd, the WireCat CLI - messages, connections, invitations and profile through LinkedIn's official data portability API, with JSON answers. Messages are read from the local copy with `chats list`, `messages list` and `search messages` once lnkd has synced; `wcat search all` covers every source. Also drafts a post for the owner to publish. Use when a task needs the owner's LinkedIn data or a LinkedIn post.
 metadata:
   openclaw:
     requires:
@@ -14,14 +14,14 @@ metadata:
 # lnkd
 
 lnkd reads the owner's own LinkedIn data with a token the owner made for LinkedIn's data portability API. A second
-profile with a posting token publishes the owner's posts, and only the owner runs that. `sync` copies LinkedIn's
-whole snapshot into the shared WireCat store on this computer; `api` reads LinkedIn live.
+profile with a posting token publishes the owner's posts, and only the owner runs that. `sync` copies fresh messages
+from LinkedIn's changelog and LinkedIn's whole snapshot into the shared WireCat store on this computer; `chats`,
+`messages` and `search messages` read that copy on the data portability profile; `api` reads LinkedIn live.
 
-> **Search with wcat first.** `wcat search all '<a few words>'` searches mail, chats, notes and every other source
-> the owner keeps, LinkedIn's messages, connections, invitations and tables among them once `lnkd <profile> sync`
-> has run; read a hit with what it prints. lnkd has no search of its own; when `wcat` is not installed
-> (`command -v wcat` prints nothing), read the domain with `lnkd <profile> api member-snapshot-data` and look through
-> the answer.
+> **Read messages from the copy.** `lnkd <profile> search messages '<words>' --json` with the shared filters
+> (`from:anna`, `from:me`, `-from:me`, `chat:"Anna Example"`, `date:>=7d`), `lnkd <profile> chats list --json`,
+> `lnkd <profile> messages list <chat> --json`. None of them calls LinkedIn. `wcat search all '<a few words>'` also
+> covers mail, chats, notes and LinkedIn's connections, invitations and tables.
 
 Every account command starts with the owner's profile: `lnkd personal api member-authorizations`. Never pick a
 profile yourself: run the command without one and ask the owner which of the listed profiles to use.
@@ -35,7 +35,11 @@ profile yourself: run the command without one and ask the owner which of the lis
    `sync.no-progress`: the run read no page, so run it again with a longer `--timeout`. `restarted: true`: LinkedIn
    rebuilt its snapshot and the round started over. With the issue `snapshot.restarting` it keeps happening: run one
    sync with a long `--timeout` and no `--max-pages`. The copy changes only when every page of the round is in.
-3. Then search with `wcat search all '<words>'`.
+   The changelog is read at most once an hour (`changes.state: "skipped"` until `changes.next_read_at`), and a new
+   snapshot round starts at most once a day (`snapshot: "skipped"`); both are normal, not errors. Use `--rescan`
+   only when the owner asks for a new round now.
+3. Then read with `search messages`, `chats list` and `messages list`, or `wcat search all '<words>'`. A sender shown
+   as "LinkedIn member #n" is someone the changelog named only by id; the next snapshot round names them.
 4. Live, without the copy: one page of one domain with `lnkd <profile> api member-snapshot-data --domain INBOX
    --start 0 --json`, raising `--start` until the reason is `snapshot.no-data`; the last 28 days' changes with
    `lnkd <profile> api member-change-logs --json`.

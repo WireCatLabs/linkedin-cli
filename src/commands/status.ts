@@ -14,6 +14,7 @@ import {
 } from "@wirecat/cli-core"
 import { Command } from "commander"
 import * as v from "valibot"
+import { CHANGES_EVERY, changesStateOf, liveCounts } from "../changes.js"
 import { contextOf } from "../context.js"
 import { IDENTITY } from "../identity.js"
 import { PROVIDER } from "../provider.js"
@@ -22,7 +23,7 @@ import { syncStep, withStore } from "./sync.js"
 
 const COVERAGE =
   "LinkedIn's whole copy of your data as of the last sync: messages, connections, invitations and profile; " +
-  "LinkedIn's copy can lag days behind"
+  "LinkedIn's copy can lag days behind, and messages of the last 28 days come sooner from its changelog"
 
 const count = v.pipe(v.number(), v.integer(), v.minValue(0))
 const text = v.string()
@@ -40,6 +41,15 @@ const LINKEDIN_SYNC_PROGRESS = v.strictObject({
   line: text,
   last_sync: v.nullable(v.strictObject(SYNCED.entries)),
   coverage: text,
+  changes: v.nullable(
+    v.strictObject({
+      read_at: v.nullable(text),
+      next_read_at: v.nullable(text),
+      since: v.nullable(text),
+      fresh: count,
+      unmatched: count,
+    }),
+  ),
 })
 
 export const statusCommand = (): Command =>
@@ -58,10 +68,26 @@ export const statusCommand = (): Command =>
     .action(async function (this: Command) {
       const { env, profile } = contextOf(this)
       const account = recalledAccount(IDENTITY, PROVIDER.name, profile, env)?.account ?? null
-      const last =
+      const stored =
         account === null || !existsSync(storePath(env))
           ? undefined
-          : await withStore(env, true, (store) => lastRoundOf(store, account))
+          : await withStore(env, true, async (store) => {
+              const round = await lastRoundOf(store, account)
+              const state = await changesStateOf(store, account)
+              const counts = await liveCounts(store, account, round?.whole ? round.round_started_at : undefined)
+              return { round, state, counts }
+            })
+      const last = stored?.round
+      const changes = stored && {
+        read_at: stored.state.read_at ?? null,
+        next_read_at:
+          stored.state.read_at === undefined
+            ? null
+            : new Date(Date.parse(stored.state.read_at) + CHANGES_EVERY).toISOString(),
+        since: stored.state.since ?? null,
+        fresh: stored.counts.live,
+        unmatched: stored.counts.unmatched,
+      }
       const round = account === null ? undefined : roundOf(checkpointFor(env, profile), account)
       const progress = progressOf({
         job: "sync",
@@ -95,6 +121,7 @@ export const statusCommand = (): Command =>
             line: round || last ? progressLine(progress) : `sync ${profile}: not started`,
             last_sync: last ?? null,
             coverage: COVERAGE,
+            changes: changes ?? null,
           },
           step ? { next: [step] } : {},
         ),

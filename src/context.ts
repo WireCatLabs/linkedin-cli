@@ -16,6 +16,8 @@ import { postingOnly, type SignIn, signInFrom } from "./sign-in.js"
 export interface ServiceEnvironment extends BaseEnvironment {
   fetch?: typeof fetch
   sleep?: SleepLike
+  /** The clock sync's hourly and daily waits read. */
+  now?: () => Date
 }
 
 // LinkedIn publishes no number, only a daily limit per app and per member that resets at midnight UTC and answers 429
