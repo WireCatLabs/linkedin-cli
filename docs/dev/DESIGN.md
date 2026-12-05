@@ -81,8 +81,8 @@ Languages: en, ru, es.
 
 ## Known differences from github-cli
 
-- **The verify is not `manifestVerify`.** cli-core's `manifestVerify` (still in 3.13.1, `ManifestVerifyOptions`) takes no
-  failure hook, so it would map every refusal its own way and lose `session.token-refused`, `session.no-member` and
+- **The verify is not `manifestVerify`.** cli-core's `manifestVerify` (still in 3.13.1, `ManifestVerifyOptions`) takes
+  no failure hook, so it would map every refusal its own way and lose `session.token-refused`, `session.no-member` and
   `session.expired`; it also sends no extra headers, and every DMA read asks for `Linkedin-Version`. For
   `memberSnapshotData` the
   [docs describe](https://learn.microsoft.com/en-us/linkedin/dma/member-data-portability/shared/member-snapshot-api)
@@ -122,6 +122,8 @@ Languages: en, ru, es.
   with the staged copy. New rows move LinkedIn's pages along, so a round read across that change would keep one row
   twice and miss another. Any difference drops the round and starts it over from page 0 in the same run, and the
   answer says `restarted: true`. The check rides on the first page's budget, so `--max-pages 1` still moves on.
+  Rows are compared with their keys sorted, so only a change in what LinkedIn holds counts. The checkpoint counts
+  restarts in a row; from the second the answer adds `snapshot.restarting`, which says to run one long sync.
 - **Why not import page by page.** Tried on 2026-12-03 with the converter of cli-core 3.11.0: it finds the owner
   from PROFILE and INVITATIONS beside INBOX (pages 15, 26 and 28–30 of the capture), so page by page the owner's
   own messages became incoming and the owner a person; a table over two pages (ENDORSEMENTS, RECOMMENDATIONS in the
@@ -154,8 +156,8 @@ Languages: en, ru, es.
   (WC-LIFE-14), and the last complete round from the store's sync state.
 - **Deleting the copy** is cli-core's `account remove --delete-data`, mounted as notion-cli mounts it. `session end`
   deletes only the token. LinkedIn offers no revoke call for this token: the member removes the app under
-  [Permitted Services](https://www.linkedin.com/help/linkedin/answer/a519947/third-party-applications-data-use),
-  which `session end`, `account remove` and the security page name.
+  [Permitted Services](https://www.linkedin.com/psettings/permitted-services), which `session end` and the security
+  page name. cli-core's `account remove` answer has no place for such a note.
 
 ## Not built yet
 

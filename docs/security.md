@@ -9,8 +9,7 @@ The keyring, the permissions and the MCP rules that every WireCat tool shares ar
 private file where no keyring works; the token goes only into the request's Authorization header, never into an
 address, an answer or a run record. The token comes from your own LinkedIn app. To end it on LinkedIn, remove that
 app under Settings & Privacy, Data privacy,
-[Permitted Services](https://www.linkedin.com/psettings/permitted-services)
-([LinkedIn's help](https://www.linkedin.com/help/linkedin/answer/a519947/third-party-applications-data-use)).
+[Permitted Services](https://www.linkedin.com/psettings/permitted-services).
 `lnkd personal session end` deletes the copy that `session start` kept on this computer.
 
 ## What `session end` deletes, and how to delete your LinkedIn data

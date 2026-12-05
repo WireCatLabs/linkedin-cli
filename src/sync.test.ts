@@ -288,10 +288,41 @@ it("a profile signed in again as another member drops the first member's staged 
   })
   expect(again.code, again.err).toBe(0)
   expect(await status(profile)).toMatchObject({ item: { account: other, done: 0 } })
-  const ran = await sync(profile, fakeLinkedIn({ member: other }), "--max-pages", "1")
+  const service = fakeLinkedIn({ member: other })
+  const ran = await sync(profile, service, "--max-pages", "1")
   expect(ran.code, ran.err).toBe(0)
+  // A fresh round, not the first member's resumed and then restarted by the page check.
+  expect(starts(service)).toEqual([0])
+  expect(item(ran)).toMatchObject({ restarted: false })
   const staged = readdirSync(stagedOf(profile)).map((page) => readFileSync(join(stagedOf(profile), page), "utf8"))
   expect(staged.join()).not.toContain("secret of A")
+})
+
+it("a snapshot LinkedIn keeps rebuilding between runs is named, with the way through", async () => {
+  const profile = await signedInProfile()
+  const days = ["A", "B", "C", "D", "E"].map((body, day) => inboxPage(body, day)).reverse()
+  const newest = (count: number) => fakeLinkedIn({ pages: days.slice(days.length - count) })
+  expect((await sync(profile, newest(3), "--max-pages", "1")).code).toBe(0)
+  const once = await sync(profile, newest(4), "--max-pages", "1")
+  expect(once.json()).toMatchObject({ item: { restarted: true } })
+  expect(JSON.stringify(once.json().meta)).not.toContain("snapshot.restarting")
+  const twice = await sync(profile, newest(5), "--max-pages", "1")
+  expect(twice.json()).toMatchObject({
+    item: { state: "partial", restarted: true },
+    meta: { issues: [expect.objectContaining({ reason: "snapshot.restarting" })] },
+  })
+})
+
+it("a page LinkedIn sends again with its keys in another order is the same page", async () => {
+  const profile = await signedInProfile()
+  const page = inboxPage("A", 0)
+  const [row] = page.rows
+  const reordered: SnapshotPage = { domain: "INBOX", rows: [Object.fromEntries(Object.entries(row ?? {}).reverse())] }
+  expect((await sync(profile, fakeLinkedIn({ pages: [page, inboxPage("B", 1)] }), "--max-pages", "1")).code).toBe(0)
+  const service = fakeLinkedIn({ pages: [reordered, inboxPage("B", 1)] })
+  const ran = await sync(profile, service)
+  expect(item(ran)).toMatchObject({ state: "complete", restarted: false })
+  expect(starts(service)).toEqual([0, 1, 2])
 })
 
 it("--rescan drops a round in progress and starts from the first page", async () => {

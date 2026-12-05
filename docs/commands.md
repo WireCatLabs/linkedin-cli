@@ -87,7 +87,7 @@ lnkd session status [options]
 
 ### `lnkd session end`
 
-forget this profile's token on this computer; the token itself stays valid in LinkedIn. It leaves your LinkedIn app and its token as they are; to end the token on LinkedIn, remove your app under Permitted Services: https://www.linkedin.com/psettings/permitted-services
+forget this profile's token on this computer; the token itself stays valid in LinkedIn. It leaves your LinkedIn app and its token as they are. To end the token on LinkedIn, remove your app under Permitted Services: https://www.linkedin.com/psettings/permitted-services
 
 **Changes something on this computer only.**
 
@@ -120,7 +120,7 @@ lnkd sync [options]
 | Option | What it does |
 |---|---|
 | `--rescan` | start the snapshot over from its first page, dropping a round in progress. |
-| `--max-pages <pages>` | at most this many snapshot pages in this run. |
+| `--max-pages <pages>` | at most this many new snapshot pages in this run. |
 
 **Returns:** linkedin sync — provider, profile, account, state, complete, stopped, progress, round_started_at, and 4 more; every field: lnkd commands info sync
 

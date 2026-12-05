@@ -25,7 +25,7 @@ import { stagedPages } from "./staged-pages.js"
 
 /** The last round whose every page reached the store: what `status` reports as the last sync. */
 const LAST_ROUND = "snapshot"
-// Where versions before 0.1 staged pages, in wirecat.db; the count was written before each page, so it bounds them.
+// Where earlier builds staged pages, in wirecat.db; the count was written before each page, so it bounds them.
 const LEGACY_COUNT = "snapshot-pages"
 const LEGACY_PAGE = (start: number) => `snapshot-page:${start}`
 // LinkedIn's end is its "No data found" answer, and `paging.total` may count fewer pages than there are (see readPage);
@@ -41,7 +41,12 @@ const INCOMPLETE =
 /** Why a round imported in full still cannot count as LinkedIn's whole copy. */
 export const UNSTEADY = "LinkedIn's page count changed during the round or did not match where the pages ended"
 /** Why a run that read no page gives no step to repeat it. */
-export const NO_PROGRESS = "the run ended before it could read a page; give sync more time with --timeout"
+export const NO_PROGRESS = "the run ended before it could read a page. Give sync more time with --timeout"
+/** After this many restarts in a row, a round needs one run long enough to end before LinkedIn changes it again. */
+export const RESTARTS = 2
+export const RESTARTING =
+  "LinkedIn rebuilt its snapshot between runs again, so the round started over. Run one sync with a long --timeout " +
+  "and no --max-pages, so a round can end before the snapshot changes"
 const ENDLESS =
   `LinkedIn's snapshot went on past ${MAX_PAGES} pages without its end, so the copy is not whole; nothing was ` +
   "changed and the next run starts the round over"
@@ -51,7 +56,8 @@ const BLANK_PAGE =
 
 /**
  * Where a round stands: the member it reads, the next page to read, the `total` its first page announced, when that
- * page was read, and whether a later page announced another `total`.
+ * page was read, whether a later page announced another `total`, and how many rounds before it LinkedIn's changes
+ * cut short in a row.
  */
 const CURSOR = v.strictObject({
   account: v.string(),
@@ -59,6 +65,7 @@ const CURSOR = v.strictObject({
   total: v.pipe(v.number(), v.integer(), v.minValue(1)),
   started_at: v.string(),
   unsteady: v.optional(v.literal(true)),
+  restarts: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
 })
 type Cursor = v.InferOutput<typeof CURSOR>
 
@@ -89,6 +96,17 @@ const parsed = <T extends v.GenericSchema>(schema: T, text: string | undefined):
 }
 
 type SyncState = Pick<MessageStore, "sync">
+
+const DOMAINS = v.array(v.custom<LinkedinSnapshotPage>(isPage))
+
+/** A page as data: the order of a row's keys is how JSON spelled it, not what LinkedIn holds. */
+const canonical = (domains: readonly LinkedinSnapshotPage[]) =>
+  JSON.stringify(
+    domains.map(({ snapshotDomain, snapshotData }) => [
+      snapshotDomain,
+      snapshotData.map((row) => Object.entries(row).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
+    ]),
+  )
 
 const keyOf = (account: string): AccountKey => ({ provider: PROVIDER.name, account })
 
@@ -132,7 +150,12 @@ export interface SyncReport {
   unsteady: boolean
   /** LinkedIn rebuilt its snapshot since the last run: the staged round was dropped and read again from page 0. */
   restarted: boolean
-  /** A partial run: `continue` when the same command again goes on, `stuck` when this run read no page. */
+  /** Rounds LinkedIn's changes cut short in a row, this one's included. */
+  restarts: number
+  /**
+   * A partial run: `continue` when the same command again goes on, `stuck` when the run had no time for a page;
+   * `null` once complete or when the run was cancelled.
+   */
   next: "continue" | "stuck" | null
 }
 
@@ -194,6 +217,7 @@ export const syncProfile = async ({
   let read = 0
   let answered = cursor !== undefined
   let restarted = false
+  let restarts = cursor?.restarts ?? 0
   const stop = () => {
     const taken = budget.take()
     return taken === "deadline" && budget.first?.() ? null : taken
@@ -224,7 +248,8 @@ export const syncProfile = async ({
     complete: false,
     unsteady: false,
     restarted,
-    next: read > 0 ? "continue" : "stuck",
+    restarts,
+    next: read > 0 ? "continue" : stopped === "cancelled" ? null : "stuck",
   })
 
   // A resumed round re-reads its last staged page first. New rows move LinkedIn's pages along, and a round read across
@@ -238,10 +263,12 @@ export const syncProfile = async ({
       check = false
       const last = cursor.start - 1
       const again = await pageAt(last)
-      if (again === undefined || JSON.stringify(again.domains) !== pages.read(last)) {
+      const staged = parsed(DOMAINS, pages.read(last))
+      if (again === undefined || staged === undefined || canonical(again.domains) !== canonical(staged)) {
         drop()
         cursor = undefined
         restarted = true
+        restarts++
       }
     }
     const start = cursor?.start ?? 0
@@ -265,13 +292,14 @@ export const syncProfile = async ({
       total: cursor?.total ?? page.total,
       started_at: cursor?.started_at ?? now().toISOString(),
       ...(unsteady ? { unsteady: true as const } : {}),
+      ...(restarts > 0 ? { restarts } : {}),
     }
     saveCheckpoint(checkpoint, { cursor, done: cursor.start, total: lengthOf(cursor) }, now())
   }
 
   const domains: LinkedinSnapshotPage[] = []
   for (let start = 0; start < cursor.start; start++) {
-    const staged = parsed(v.array(v.custom<LinkedinSnapshotPage>(isPage)), pages.read(start))
+    const staged = parsed(DOMAINS, pages.read(start))
     if (staged === undefined) throw incomplete(INCOMPLETE)
     for (const domain of staged) domains.push(domain)
   }
@@ -308,6 +336,7 @@ export const syncProfile = async ({
     complete: receipt.refused === 0 && !unsteady,
     unsteady,
     restarted,
+    restarts,
     next: null,
   }
 }

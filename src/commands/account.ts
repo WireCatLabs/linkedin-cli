@@ -13,7 +13,7 @@ import { PROVIDER } from "../provider.js"
 
 // cli-core removes the profile's checkpoint folder in both modes, and with it a round's staged pages (staged-pages.ts).
 const removal: AccountRemoval = {
-  // LinkedIn has no revoke call for this token; the member removes the app (REVOKE in session.ts), so none is made here.
+  // LinkedIn has no revoke call for this token: the member removes the app (REVOKE in session.ts), so none is made.
   signOut: async (profile, { env, keyring }) => {
     const gone = new ProfileTokenStore({ app: IDENTITY, env, ...(keyring ? { keyring } : {}) }).remove(profile)
     return { revoked: null, removed: gone.length ? [`the LinkedIn token of ${profile}`] : [] }

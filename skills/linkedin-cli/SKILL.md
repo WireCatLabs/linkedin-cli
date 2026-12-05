@@ -31,9 +31,9 @@ profile yourself: run the command without one and ask the owner which of the lis
    call.
 2. Bring it up to date: `lnkd <profile> sync --json`. A run that stops before its end answers `state: "partial"` with
    `next`: run that same command again, never with `--rescan`, which starts the round over. No `next` and the issue
-   `sync.no-progress`: the run read no page; run it again with a longer `--timeout`. `restarted: true`: LinkedIn
-   rebuilt its snapshot and the round started over; nothing to fix. The copy changes only when every page of the
-   round is in.
+   `sync.no-progress`: the run read no page, so run it again with a longer `--timeout`. `restarted: true`: LinkedIn
+   rebuilt its snapshot and the round started over. With the issue `snapshot.restarting` it keeps happening: run one
+   sync with a long `--timeout` and no `--max-pages`. The copy changes only when every page of the round is in.
 3. Then search with `wcat search all '<words>'`.
 4. Live, without the copy: one page of one domain with `lnkd <profile> api member-snapshot-data --domain INBOX
    --start 0 --json`, raising `--start` until the reason is `snapshot.no-data`; the last 28 days' changes with

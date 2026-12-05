@@ -20,7 +20,16 @@ import { IDENTITY } from "../identity.js"
 import { linkedinCall, REQUESTS } from "../linkedin/call.js"
 import { syncFailure } from "../linkedin/http.js"
 import { PROVIDER } from "../provider.js"
-import { checkpointFor, NO_PROGRESS, SYNCED, type SyncReport, syncProfile, UNSTEADY } from "../sync.js"
+import {
+  checkpointFor,
+  NO_PROGRESS,
+  RESTARTING,
+  RESTARTS,
+  SYNCED,
+  type SyncReport,
+  syncProfile,
+  UNSTEADY,
+} from "../sync.js"
 
 const count = v.pipe(v.number(), v.integer(), v.minValue(0))
 const text = v.string()
@@ -133,6 +142,9 @@ const issuesOf = (report: SyncReport) => [
   ...(report.next === "stuck"
     ? [{ code: "timeout" as const, reason: "sync.no-progress", source: "/progress", message: NO_PROGRESS }]
     : []),
+  ...(report.restarted && report.restarts >= RESTARTS
+    ? [{ code: "provider_error" as const, reason: "snapshot.restarting", source: "/restarted", message: RESTARTING }]
+    : []),
 ]
 
 export const syncCommand = (): Command =>
@@ -157,7 +169,7 @@ export const syncCommand = (): Command =>
         "before its deadline or --max-pages and the next one goes on from there",
     )
     .option("--rescan", "start the snapshot over from its first page, dropping a round in progress")
-    .option("--max-pages <pages>", "at most this many snapshot pages in this run", positiveCount("--max-pages"))
+    .option("--max-pages <pages>", "at most this many new snapshot pages in this run", positiveCount("--max-pages"))
     .action(async function (this: Command, opts: { rescan?: boolean; maxPages?: number }) {
       const { env, profile, run } = contextOf(this)
       const answer = await run(async () => {
@@ -200,9 +212,7 @@ export const syncCommand = (): Command =>
             ...(report.complete ? {} : { meta: { complete: false, ...(issues.length ? { issues } : {}) } }),
             ...(report.next === "continue"
               ? {
-                  next: [
-                    syncStep(again, "the sync stopped before its end to answer in time; running it again goes on"),
-                  ],
+                  next: [syncStep(again, "the sync stopped before its end, and running it again goes on from there")],
                 }
               : {}),
           },

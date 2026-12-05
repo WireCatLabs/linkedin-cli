@@ -23,8 +23,8 @@ entropy = 3.5
 keywords = ["1//"]
 
 # LinkedIn calls its member access token a string, so this too is the observed format, not a promised one: its OAuth
-# guide's samples (the token AQUvlL_…, the code AQTQ…) start with AQ, and it gives the length as about 500 characters,
-# up to 1000 (https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow, 2026-12-05).
+# guide's samples (the token AQUvlL_…, the code AQTQ…) start with AQ, and it gives the length as about 500
+# characters, up to 1000 (https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow, 2026-12-05).
 # 300 characters and the entropy keep ordinary text out. gitleaks' default rules also catch a LinkedIn app's client id
 # next to the word "linkedin" (linkedin-client-id) and a client secret assigned to a key-like name (generic-api-key).
 # The test token (FAKE_TOKEN) is spelled to pass every rule.

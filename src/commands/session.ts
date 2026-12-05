@@ -26,7 +26,7 @@ refuses the token; download your archive from LinkedIn's settings instead.
  * Permitted Services (https://www.linkedin.com/help/linkedin/answer/a519947/third-party-applications-data-use).
  */
 const REVOKE =
-  "to end the token on LinkedIn, " +
+  "To end the token on LinkedIn, " +
   "remove your app under Permitted Services: https://www.linkedin.com/psettings/permitted-services"
 
 /**
@@ -43,7 +43,7 @@ export const sessionCommand = (): Command =>
       "an access token from your own LinkedIn app with the Member Data Portability API (Member), scope " +
       "r_dma_portability_self_serve",
     guide: GUIDE,
-    endNote: `It leaves your LinkedIn app and its token as they are; ${REVOKE}`,
+    endNote: `It leaves your LinkedIn app and its token as they are. ${REVOKE}`,
     verify: async (command, token, _events, _site, mode) => {
       // `session status --check` runs the same check, where a 401 means a saved token that expired.
       const failure = mode === "start" ? signInFailure : linkedinFailure
