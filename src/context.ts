@@ -10,6 +10,7 @@ import {
 import type { Command } from "commander"
 import { configuration } from "./config.js"
 import { IDENTITY, SERVICE } from "./identity.js"
+import { postingOnly, type SignIn, signInFrom } from "./sign-in.js"
 
 /** What a test hands `run()` beside cli-core's own: the fake service in place of the network (WC-ARCH-10). */
 export interface ServiceEnvironment extends BaseEnvironment {
@@ -42,9 +43,17 @@ export const contextOf = (command: Command) => {
   }
 }
 
-/** The profile's saved token, or an authentication error that says how to sign in. Read before any request. */
-export const tokenOf = (command: Command): string => {
+/** The profile's sign-in, or an authentication error that says how to sign in. Read before any request. */
+export const signInOf = (command: Command): SignIn => {
   const { profile, tokens } = contextOf(command)
   refuseOffline(command, SERVICE)
-  return tokens.need(profile)
+  const saved = tokens.read(profile)
+  return saved ? signInFrom(saved, tokens.variable) : { token: tokens.need(profile) }
+}
+
+/** The data portability token of the profile; a posting profile's is refused before it reaches LinkedIn. */
+export const tokenOf = (command: Command): string => {
+  const signIn = signInOf(command)
+  if (signIn.poster) throw postingOnly(contextOf(command).profile)
+  return signIn.token
 }

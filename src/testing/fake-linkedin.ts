@@ -1,14 +1,20 @@
 import { SNAPSHOT_DOMAINS } from "../linkedin/manifest.js"
+import { type Answer, fakePosting } from "./fake-posting.js"
 
-// A strict fake of LinkedIn's three DMA reads, shaped after the owner's live capture of 2026-12-03 (paging, one domain
-// per page, the 404 end, the snapshot's 401 before LinkedIn enables the data) and LinkedIn's pages where the capture
+// A strict fake of LinkedIn's three DMA reads and of posting (fake-posting.ts), shaped after the owner's live capture
+// of 2026-12-03 (paging, one domain per page, the 404 end, the snapshot's 401 before LinkedIn enables the data) and LinkedIn's pages where the capture
 // saw nothing. It refuses what LinkedIn refuses, so a name typed from memory fails a test. Invented people at
 // acme-test.org only (WC-TEST-8).
 
 /** Spelled so gitleaks lets it through; never a real token. */
 export const FAKE_TOKEN = "wirecatfake0token42"
 export const FAKE_MEMBER = "urn:li:person:fAkE0mEmBeR"
+/** A token of the second app, Share on LinkedIn with OpenID Connect: it posts and reads no data (FIND-2997). */
+export const FAKE_POST_TOKEN = "wirecatfake0poster42"
+export const FAKE_POSTER_SUB = "fAkE0pOsTeR"
+export const FAKE_AUTHOR = `urn:li:person:${FAKE_POSTER_SUB}`
 const HOST = "api.linkedin.com"
+const UPLOAD_HOST = "www.linkedin.com"
 const VERSION = "202312"
 
 type Row = Readonly<Record<string, string>>
@@ -17,18 +23,16 @@ export interface SnapshotPage {
   rows: readonly Row[]
 }
 
-interface FakeCall {
+export interface FakeCall {
   host: string
   method: string
   path: string
   query: Record<string, string>
   headers: Record<string, string>
-}
-
-interface Answer {
-  status: number
-  body: unknown
-  headers?: Record<string, string>
+  /** A JSON body, parsed. */
+  json?: unknown
+  /** The size of a body that is not JSON: an uploaded file or part. */
+  bytes?: number
 }
 
 export interface FakeOptions {
@@ -56,6 +60,10 @@ export interface FakeOptions {
   strayNotFoundAt?: number
   /** From this page index on, the snapshot answers 401, as when the token expires partway. */
   expiresAt?: number
+  /** The host of the upload addresses the image and video uploads answer, as a LinkedIn that moved them would. */
+  uploadHost?: string
+  /** A post that carries a video answers this, as a video LinkedIn has not finished processing may (not tried live). */
+  videoNotReady?: boolean
 }
 
 const person = (first: string, last: string, slug: string) => ({
@@ -250,16 +258,16 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
     },
   }
 
-  const reply = (call: FakeCall): Answer => {
-    // Assumed: the capture saw no expired or wrong token, so this body is LinkedIn's usual error shape.
-    if (call.headers.authorization !== `Bearer ${FAKE_TOKEN}`)
-      return { status: 401, body: { code: "INVALID_ACCESS_TOKEN", message: "Invalid access token", status: 401 } }
-    // Documented for memberSnapshotData only; assumed for the other two reads: the capture always sent the header.
-    if (call.headers["linkedin-version"] !== VERSION)
-      return {
-        status: 426,
-        body: { code: "NONEXISTENT_VERSION", message: "Requested version is not active", status: 426 },
-      }
+  const posting = fakePosting({
+    author: FAKE_AUTHOR,
+    ...(options.uploadHost ? { uploadHost: options.uploadHost } : {}),
+    ...(options.videoNotReady ? { videoNotReady: true } : {}),
+  })
+  let failNext: number | undefined
+  let loseNext = false
+
+  /** A throttle or a scripted failure, after the token and the version were checked, as before posting existed. */
+  const scripted = (): Answer | undefined => {
     if (throttle !== undefined) {
       const seconds = throttle
       throttle = undefined
@@ -272,9 +280,53 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
     }
     if (options.failWith)
       return { status: options.failWith, body: { code: "SCRIPTED", message: "scripted", status: options.failWith } }
+    return undefined
+  }
+
+  const postingReply = (call: FakeCall, token: string): Answer => {
+    // posts-api: a token without w_member_social is refused. A data portability token has no openid scope either, so
+    // its /v2/userinfo is assumed to answer the same.
+    if (token !== FAKE_POST_TOKEN)
+      return { status: 403, body: { code: "ACCESS_DENIED", message: "Not enough permissions", status: 403 } }
+    const refused = posting.versioned(call) ?? scripted()
+    if (refused) return refused
+    if (call.path === "/v2/userinfo") return call.method === "GET" ? posting.userinfo() : badRequest("Unknown endpoint")
+    return posting.api(call) ?? badRequest(`Unknown endpoint ${call.method} ${call.path}`)
+  }
+
+  const reply = (call: FakeCall): Answer => {
+    const token = call.headers.authorization?.replace(/^Bearer /, "")
+    // Assumed: the capture saw no expired or wrong token, so this body is LinkedIn's usual error shape.
+    if (token !== FAKE_TOKEN && token !== FAKE_POST_TOKEN)
+      return { status: 401, body: { code: "INVALID_ACCESS_TOKEN", message: "Invalid access token", status: 401 } }
+    if (posting.isApi(call.path)) return postingReply(call, token)
+    // Live: the posting app's token is refused by memberAuthorizations (FIND-2997).
+    if (token === FAKE_POST_TOKEN)
+      return { status: 403, body: { code: "ACCESS_DENIED", message: "Not enough permissions", status: 403 } }
+    // Documented for memberSnapshotData only; assumed for the other two reads: the capture always sent the header.
+    if (call.headers["linkedin-version"] !== VERSION)
+      return {
+        status: 426,
+        body: { code: "NONEXISTENT_VERSION", message: "Requested version is not active", status: 426 },
+      }
+    const answered = scripted()
+    if (answered) return answered
     const route = routes[call.path]
     if (!route || call.method !== "GET") return badRequest(`Unknown endpoint ${call.method} ${call.path}`)
     return route(call)
+  }
+
+  const bodyOf = (body: RequestInit["body"]): Pick<FakeCall, "json" | "bytes"> => {
+    if (typeof body === "string") {
+      try {
+        return { json: JSON.parse(body) }
+      } catch {
+        return { bytes: Buffer.byteLength(body) }
+      }
+    }
+    if (body instanceof ArrayBuffer) return { bytes: body.byteLength }
+    if (ArrayBuffer.isView(body)) return { bytes: body.byteLength }
+    return {}
   }
 
   const fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
@@ -286,16 +338,43 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
       path: url.pathname,
       query: Object.fromEntries(url.searchParams),
       headers: Object.fromEntries(headers.entries()),
+      ...bodyOf(init.body),
     }
     calls.push(call)
-    if (url.host !== HOST) throw new TypeError("fetch failed")
-    const answered = reply(call)
+    if (url.host !== HOST && url.host !== UPLOAD_HOST) throw new TypeError("fetch failed")
+    const scripted = failNext
+    failNext = undefined
+    const answered: Answer =
+      scripted !== undefined
+        ? { status: scripted, body: { code: "SCRIPTED", message: "scripted", status: scripted } }
+        : url.host === UPLOAD_HOST
+          ? posting.upload(call)
+          : reply(call)
     if (answered.status === 400) refusals.push(JSON.stringify(answered.body))
-    return new Response(JSON.stringify(answered.body), {
+    if (loseNext && scripted === undefined) {
+      loseNext = false
+      throw new TypeError("fetch failed: the connection closed before the answer")
+    }
+    const empty = answered.body === "" || answered.status === 204
+    return new Response(empty ? null : JSON.stringify(answered.body), {
       status: answered.status,
-      headers: { "content-type": "application/json", ...answered.headers },
+      headers: { ...(empty ? {} : { "content-type": "application/json" }), ...answered.headers },
     })
   }
 
-  return { fetch: fetch as typeof globalThis.fetch, calls, refusals }
+  return {
+    fetch: fetch as typeof globalThis.fetch,
+    calls,
+    refusals,
+    /** The posts out on the fake LinkedIn now, by URN, as their bodies were sent. */
+    posts: posting.posts,
+    /** The next request is answered with this status and does nothing. */
+    failNext: (status: number) => {
+      failNext = status
+    },
+    /** The next request does what it asks, and its answer is lost, as a dropped connection loses it. */
+    loseNextAnswer: () => {
+      loseNext = true
+    },
+  }
 }

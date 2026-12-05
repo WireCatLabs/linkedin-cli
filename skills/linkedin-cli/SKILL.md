@@ -1,6 +1,6 @@
 ---
 name: linkedin-cli
-description: Read the owner's own LinkedIn data with lnkd, the WireCat CLI - messages, connections, invitations and profile through LinkedIn's official data portability API, read-only, with JSON answers. Searches start with `wcat search all` once lnkd has synced; lnkd's live api reads are the fallback. Use when a task needs the owner's LinkedIn data.
+description: Read the owner's own LinkedIn data with lnkd, the WireCat CLI - messages, connections, invitations and profile through LinkedIn's official data portability API, with JSON answers. Also drafts a post for the owner to publish. Searches start with `wcat search all` once lnkd has synced; lnkd's live api reads are the fallback. Use when a task needs the owner's LinkedIn data or a LinkedIn post.
 metadata:
   openclaw:
     requires:
@@ -13,8 +13,9 @@ metadata:
 
 # lnkd
 
-lnkd reads the owner's own LinkedIn data, read-only, with a token the owner made for LinkedIn's data portability
-API. `sync` copies LinkedIn's whole snapshot into the shared WireCat store on this computer; `api` reads LinkedIn live.
+lnkd reads the owner's own LinkedIn data with a token the owner made for LinkedIn's data portability API. A second
+profile with a posting token publishes the owner's posts, and only the owner runs that. `sync` copies LinkedIn's
+whole snapshot into the shared WireCat store on this computer; `api` reads LinkedIn live.
 
 > **Search with wcat first.** `wcat search all '<a few words>'` searches mail, chats, notes and every other source
 > the owner keeps, LinkedIn's messages, connections, invitations and tables among them once `lnkd <profile> sync`
@@ -39,9 +40,29 @@ profile yourself: run the command without one and ask the owner which of the lis
    --start 0 --json`, raising `--start` until the reason is `snapshot.no-data`; the last 28 days' changes with
    `lnkd <profile> api member-change-logs --json`.
 
+## A post for the owner
+
+You never publish. LinkedIn's API terms forbid automated posting, and `posts create` is not an MCP tool. Never run
+`posts create` or `posts delete` from a shell, with `--yes` or without: that is outside what lnkd is for. Write the
+text to a file, then give the owner the command to run themselves, with the posting profile they name:
+
+```sh
+lnkd <posting-profile> posts create --text-file /path/to/post.md --visibility connections
+```
+
+- `--visibility` is `connections` or `public`, and the owner chooses it. Add `--photo <file>` (JPG, GIF, PNG) with
+  `--photo-alt <text>`, or `--video <file>` (MP4, 3 s to 30 min), or `--link <url> --title <title>`. One of them.
+- `#word` becomes a hashtag. Other characters show as typed.
+- LinkedIn allows 150 posting requests a day per member.
+- `posts list` and `posts show` read what this profile posted from the local copy, with no LinkedIn call.
+- `session.not-posting`: the profile reads data and cannot post. `session.posting-only`: the profile posts and
+  cannot sync. Ask the owner which profile to use.
+- `outcome_unknown` after a post: the post may be out. The owner looks at the feed before posting again.
+
 ## Boundaries
 
-- lnkd only reads LinkedIn. `sync` writes only the local store.
+- lnkd writes to LinkedIn only through `posts create` and `posts delete`, which the owner runs. `sync` writes only
+  the local store.
 - `snapshot.not-enabled`: LinkedIn has not enabled a new app's data yet; tell the owner to run `sync` again in a few
   hours. `snapshot.empty` and `snapshot.incomplete`: LinkedIn's copy was not whole, nothing changed; try again later.
 - `lnkd <profile> account remove --delete-data` deletes the copy and the sign-in; only when the owner asks.

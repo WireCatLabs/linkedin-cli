@@ -26,7 +26,8 @@
   profile to your computer, and WireCat's search finds them next to your mail and chats.
 - **The official API, with your own app.** No browser session and no scraping. You create a LinkedIn app
   for yourself and paste its token. WireCat has no LinkedIn app of its own and never sees your token.
-- **Read-only on LinkedIn.** It never sends a message, accepts an invitation or changes your profile.
+- **It changes nothing on LinkedIn unless you post.** It never sends a message, accepts an invitation or changes
+  your profile. With a second profile it publishes a post you wrote, and only after you say yes.
 
 **Only for members in the EEA and Switzerland.** LinkedIn opened this API for the EU's Digital Markets Act and gives
 it only to members located in the European Economic Area or Switzerland. Elsewhere, download your archive from
@@ -52,14 +53,14 @@ Agent:  (runs wcat search all 'Alice Example pilot')
 
 ## Why lnkd
 
-- **Your data stays on your computer.** `lnkd` talks to one host, `api.linkedin.com`, and only reads. The copy is in
-  the WireCat store on this computer.
+- **Your data stays on your computer.** `lnkd` reads from `api.linkedin.com` and sends a post's photo or video only
+  to `www.linkedin.com`. The copy is in the WireCat store on this computer.
 - **The whole snapshot, not only the inbox.** Messages, connections, invitations and the profile become records.
   Every other table LinkedIn gives (skills, logins, likes and the rest) is kept as a searchable document.
 - **The token stays in your system keyring.** It is never taken as an argument, never printed and never written into
   a log or a run record.
-- **Safe to give to an agent.** An agent gets the same commands you do, and none of them can change your LinkedIn
-  account.
+- **Safe to give to an agent.** Over MCP an agent gets every command but `posts create` and `posts delete`, so it
+  never posts or deletes a post. The profile's permissions decide the rest.
 - **Free and open source.** Apache 2.0.
 
 ## Quick start
@@ -101,6 +102,7 @@ says how long it took in our test.
 LinkedIn gives no refresh token. When the token expires, `lnkd` says so and shows these steps again.
 
 In CI, set `LNKD_TOKEN` instead. It wins over the keyring, serves every profile, and `session end` does not clear it.
+It is a data portability token: posting needs a profile signed in with `session start`.
 
 ## Use it with your agent
 
@@ -131,9 +133,64 @@ More: [agents and MCP](https://github.com/WireCatLabs/linkedin-cli/blob/main/doc
 - **Call the API directly.** `api member-authorizations`, `api member-snapshot-data --domain PROFILE` and
   `api member-change-logs` return LinkedIn's own answers.
 - **Remove an account.** `account remove --delete-data` signs out and deletes the profile's copy.
+- **Post.** `posts create` publishes a post you wrote, `posts delete` deletes one for good, and `posts list` and
+  `posts show` read the copy of what this profile posted. See [Posting](#posting).
 
 [The command reference](https://github.com/WireCatLabs/linkedin-cli/blob/main/docs/commands.md) lists every command,
 and `--help` after any of them shows its options.
+
+## Posting
+
+LinkedIn does not let the data portability app post, so posting needs a second app and a second profile.
+
+1. On the [LinkedIn Developer Portal](https://www.linkedin.com/developers/apps/new), create a second app with a
+   LinkedIn Page you administer.
+2. In its **Products** tab, add **Share on LinkedIn** and **Sign In with LinkedIn using OpenID Connect**.
+3. In the [OAuth Token Generator](https://www.linkedin.com/developers/tools/oauth/token-generator), pick that app and
+   the scopes **openid**, **profile** and **w_member_social**, and copy the token. It lasts 60 days.
+4. Run `lnkd personal-post session start` and paste it. `lnkd` asks LinkedIn whose token it is and keeps your
+   member id beside it.
+
+```sh
+lnkd personal-post posts create --text 'Version 2 is out' --visibility connections
+lnkd personal-post posts create --text-file post.md --photo chart.png --photo-alt 'Sales by month' --visibility public
+lnkd personal-post posts create --text 'Read this' --link https://example.com/notes --title 'Notes' --visibility public
+lnkd personal-post posts list
+lnkd personal-post posts delete urn:li:share:7001 --allow-delete
+```
+
+- `--visibility` is required: `connections` or `public`. Nothing picks it for you.
+- `lnkd` shows the post and asks before it publishes. `--yes` answers for you, for the one post you typed. An agent
+  or a script that runs `posts create --yes` is outside what `lnkd` is for. `--dry-run` shows what it would do and
+  sends nothing.
+- A post carries one link, one photo (JPG, GIF or PNG) or one MP4 video from 3 seconds to 30 minutes.
+- LinkedIn gives a link card only the title you send, as it does not read the page.
+- `#word` becomes a hashtag on LinkedIn. Other special characters, such as brackets, `@` and `*`, show as you typed
+  them.
+- LinkedIn allows 150 posting requests a day per member. A text post is one request, a photo post three, a video post
+  three and one more for every 4 MB.
+- LinkedIn does not let this token read posts back. `posts list` and `posts show` read the copy on this computer,
+  which keeps the whole text of each post you made with `lnkd`.
+- When the answer to a post is lost, `lnkd` does not send it again. Look at your feed before you try again.
+- `sync` on a posting profile and `posts create` on a data portability profile refuse and say which profile to use.
+
+**Tried on a real account:** a text post, its delete, and a photo upload, which sends the token with the photo to
+`www.linkedin.com` as LinkedIn's answer asked. **Not tried yet:** link posts, photo posts and video posts. Video
+follows LinkedIn's
+[Videos API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api) page, which
+sends the video's parts to `www.linkedin.com` without the token.
+
+### Posting and LinkedIn's API terms
+
+`lnkd` posts through LinkedIn's official Share on LinkedIn API, with an app you create and a token you make yourself.
+LinkedIn's [API Terms of Use](https://www.linkedin.com/legal/l/api-terms-of-use) say an application must not require
+its users to get their own access credentials (section 2.2). `lnkd` has no WireCat LinkedIn app, so you are the
+developer of your own app and these terms bind you for it. The terms also forbid using the APIs to automate posting
+on LinkedIn (section 3.1, item 26). `lnkd` is built to stay a manual tool. One post per command you type, a question
+before it publishes, no scheduling, no loops, no batch posting, and no posting by an agent over MCP. Do not script it
+to post for you, and do not let an agent run it with `--yes` from a shell. The terms also ask you not to create
+several apps for the same use (section 3.1, item 20). The second app has a different use, posting instead of a copy
+of your data. LinkedIn may limit or close an app that breaks its terms.
 
 ## How it works
 
@@ -148,7 +205,9 @@ store. A later sync adds and updates, but does not mark as deleted what the snap
 
 ## What it never does
 
-- It never sends, accepts or deletes anything on LinkedIn.
+- It never sends a message or accepts an invitation. It publishes or deletes a post only when you run `posts create`
+  or `posts delete` and answer yes.
+- It never posts on a schedule or for an agent over MCP.
 - It never opens LinkedIn in a browser, reads its cookies or calls the API LinkedIn's own web app uses.
 - It never takes the token as an argument, prints it or writes it into a log or a run record.
 - It never looks up other people's profiles. It reads only the data LinkedIn holds for the token's own member.

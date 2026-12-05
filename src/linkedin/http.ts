@@ -67,18 +67,3 @@ export const syncFailure = (status: number, answer: unknown, operation: Manifest
   status === 401 && operation.id === SNAPSHOT
     ? new CliError("provider_unavailable", NOT_ENABLED, { status, retryable: true, reason: "snapshot.not-enabled" })
     : linkedinFailure(status, answer, operation)
-
-/**
- * A 401 while `session start` checks a token the owner just pasted is rarely an expiry: more often a token cut short,
- * one from another app or scope, or a member LinkedIn does not offer the API to.
- */
-export const signInFailure = (status: number, answer: unknown, operation: ManifestOperation): CliError | undefined =>
-  status === 401
-    ? new CliError(
-        "authentication_error",
-        "LinkedIn refused this token: check that it is copied whole, made in the OAuth Token Generator for your app " +
-          "with the scope r_dma_portability_self_serve, and that you are a member in the EEA or Switzerland, the only " +
-          "members LinkedIn offers this API to",
-        { status, reason: "session.token-refused" },
-      )
-    : linkedinFailure(status, answer, operation)

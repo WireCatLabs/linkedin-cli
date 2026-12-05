@@ -57,7 +57,7 @@ keep this profile's LinkedIn access token in the OS keyring
 
 ### `lnkd session start`
 
-sign this profile in: the LinkedIn access token is asked hidden or read from stdin, never taken as an argument, checked with LinkedIn, and only then kept in the keyring, or in a private file. an access token from your own LinkedIn app with the Member Data Portability API (Member), scope r_dma_portability_self_serve
+sign this profile in: the LinkedIn access token is asked hidden or read from stdin, never taken as an argument, checked with LinkedIn, and only then kept in the keyring, or in a private file. an access token from your own LinkedIn app, one per profile: the Member Data Portability API (Member) with scope r_dma_portability_self_serve to read your data, or Share on LinkedIn with scopes openid profile w_member_social to post
 
 **Changes something on this computer only.**
 
@@ -240,6 +240,137 @@ lnkd api member-change-logs [options]
 | `--start-time <value>` | the first event's time, in epoch milliseconds, inclusive. |
 
 **Example:** `lnkd personal api member-change-logs`
+
+## `lnkd posts`
+
+the posts this profile published here, from its own copy: the channel cannot be read back
+
+### `lnkd posts list`
+
+posts published from this profile, newest first
+
+```sh
+lnkd posts list [query] [options]
+```
+
+| Argument | | What it is |
+|---|---|---|
+| `query` | optional | field:value terms that narrow the list — the fields are below. |
+
+| Option | What it does |
+|---|---|
+| `--limit <n>` | rows per page, 1–500. Default: `50`. |
+| `--page <n>` | which page, starting at 1. Default: `1`. |
+
+**Returns:** content post — kind, external_id, deleted; every field: lnkd commands info posts list
+
+**Example:** `lnkd work posts list`, `lnkd work posts list published:>=2026-12-01`
+
+### `lnkd posts show`
+
+one post with its text, its authors and tags by name, its earlier versions and its last numbers
+
+```sh
+lnkd posts show <post>
+```
+
+| Argument | | What it is |
+|---|---|---|
+| `post` | required | the post's id at the source, as posts list shows it. |
+
+**Returns:** content post detail — kind, external_id, deleted; every field: lnkd commands info posts show
+
+**Example:** `lnkd work posts show 10`
+
+### `lnkd posts create`
+
+publish a new post now: the channel keeps no draft and cannot be read back
+
+**Changes something in the service.**
+
+```sh
+lnkd posts create [options]
+```
+
+| Option | What it does |
+|---|---|
+| `--text <text>` | the post's text, as typed here; or --text-file. |
+| `--text-file <path>` | the post's text, from a file, or - for stdin; or --text. |
+| `--visibility <who>` | who sees it: connections or public; required. |
+| `--link <link>` | an address the post shares; the card shows only what is sent. |
+| `--title <title>` | the title of the link's card. |
+| `--photo <file>` | an image file the post carries. |
+| `--photo-alt <text>` | the image described, for those who cannot see it. |
+| `--video <file>` | a video file the post carries. |
+| `--at-time <time>` | not on this channel: a post goes out when it is created. |
+
+**Returns:** content write — operation_id, post; every field: lnkd commands info posts create
+
+**Example:** `lnkd work posts create --text 'Version 2 is out' --visibility connections`, `lnkd work posts create --text-file post.md --visibility connections`, `lnkd work posts create --text-file post.md --photo chart.png --photo-alt 'Sales by month' --visibility public`
+
+### `lnkd posts delete`
+
+delete a post this profile published, for good: the channel has no trash
+
+**Changes something in the service.**
+
+```sh
+lnkd posts delete <post> [options]
+```
+
+| Argument | | What it is |
+|---|---|---|
+| `post` | required | the post's id, as posts list shows it. |
+
+| Option | What it does |
+|---|---|
+| `--allow-delete` | say the delete is for good, as nobody gets the post back; checks posts.delete.force. |
+
+**Returns:** content write — operation_id, post; every field: lnkd commands info posts delete
+
+**Example:** `lnkd work posts delete 1001 --allow-delete`
+
+### `lnkd posts update`
+
+not on this channel: a post on this channel cannot change once it is out; delete it and publish a new one
+
+```sh
+lnkd posts update [post]
+```
+
+| Argument | | What it is |
+|---|---|---|
+| `post` | optional | the post's id. |
+
+**Example:** `lnkd work posts update 1001`
+
+### `lnkd posts publish`
+
+not on this channel: posts create publishes at once on this channel: there is no draft to publish and no --at-time
+
+```sh
+lnkd posts publish [post]
+```
+
+| Argument | | What it is |
+|---|---|---|
+| `post` | optional | the post's id. |
+
+**Example:** `lnkd work posts publish 1001`
+
+### `lnkd posts unpublish`
+
+not on this channel: this channel has no draft to take a post back to; posts delete --allow-delete deletes it
+
+```sh
+lnkd posts unpublish [post]
+```
+
+| Argument | | What it is |
+|---|---|---|
+| `post` | optional | the post's id. |
+
+**Example:** `lnkd work posts unpublish 1001`
 
 ## `lnkd doctor`
 

@@ -4,10 +4,11 @@ Know where `lnkd` keeps your token and settings, what a run record holds, and ho
 The keyring, the permissions and the MCP rules that every WireCat tool shares are on the
 [shared security page](https://wirecat.dev/en/docs/security).
 
-`lnkd` keeps its settings in `config.json` and its state in the folders `lnkd doctor` shows. It talks to one host,
-`api.linkedin.com`, and only reads. `session start` keeps your LinkedIn access token in the OS keyring, or in a
-private file where no keyring works; the token goes only into the request's Authorization header, never into an
-address, an answer or a run record. The token comes from your own LinkedIn app. To end it on LinkedIn, remove that
+`lnkd` keeps its settings in `config.json` and its state in the folders `lnkd doctor` shows. It reads from
+`api.linkedin.com`. A posting profile also publishes and deletes posts there, and sends a post's photo or video to
+`www.linkedin.com`, the only upload host it accepts. `session start` keeps your LinkedIn access token in the OS
+keyring, or in a private file where no keyring works; the token goes only into the request's Authorization header,
+never into an address, an answer or a run record. The token comes from your own LinkedIn app. To end it on LinkedIn, remove that
 app under Settings & Privacy, Data privacy,
 [Permitted Services](https://www.linkedin.com/psettings/permitted-services).
 `lnkd personal session end` deletes the copy that `session start` kept on this computer.

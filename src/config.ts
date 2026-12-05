@@ -1,6 +1,9 @@
 import {
+  CONTENT_WRITE_DEFAULTS,
+  CONTENT_WRITE_KEYS,
   type Configuration,
   commandPermissions,
+  contentAlsoChecks,
   type ServiceApiPermissionsInput,
   serviceApiPermissions,
   settingsFor,
@@ -14,6 +17,14 @@ export const API = {
   limits: { effects: ["read"] },
 } satisfies ServiceApiPermissionsInput & { service: string }
 
-export const permissions = commandPermissions(serviceApiPermissions(API))
+const api = serviceApiPermissions(API)
+
+// A post goes out on create and a delete is for good, so posts create also checks posts.publish and posts delete
+// posts.delete.force, each named by --dry-run.
+export const permissions = commandPermissions({
+  extra: [...api.extra, ...CONTENT_WRITE_KEYS],
+  alsoChecks: (path) => [...api.alsoChecks(path), ...contentAlsoChecks(path, { publishesOnCreate: true })],
+  defaults: { ...api.defaults, ...CONTENT_WRITE_DEFAULTS },
+})
 
 export const configuration: Configuration = settingsFor(IDENTITY, { permissions })
