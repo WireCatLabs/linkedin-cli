@@ -22,6 +22,7 @@ import { syncFailure } from "../linkedin/http.js"
 import { PROVIDER } from "../provider.js"
 import {
   checkpointFor,
+  HELD,
   NO_PROGRESS,
   RESTARTING,
   RESTARTS,
@@ -34,6 +35,33 @@ import {
 const count = v.pipe(v.number(), v.integer(), v.minValue(0))
 const text = v.string()
 const rows = v.array(v.looseObject({}))
+const when = v.nullable(text)
+
+const CHANGES = v.strictObject({
+  state: v.picklist(["read", "skipped"]),
+  next_read_at: text,
+  since: when,
+  events: count,
+  written: v.strictObject({ created: count, updated: count, deleted: count }),
+  known: count,
+  skipped: v.strictObject({ other: count, failed: count, unreadable: count, finished: count, edits: count }),
+  more: v.boolean(),
+  refused: count,
+})
+
+const SWEEP = v.strictObject({
+  deleted: count,
+  units: v.array(
+    v.strictObject({
+      unit: text,
+      stored: count,
+      listed: count,
+      unlisted: count,
+      deleted: count,
+      held: v.optional(text),
+    }),
+  ),
+})
 
 const LINKEDIN_SYNC = v.strictObject({
   provider: text,
@@ -65,8 +93,16 @@ const LINKEDIN_SYNC = v.strictObject({
       errors: rows,
       export: rows,
       truncated: v.boolean(),
+      sweep: v.nullable(SWEEP),
     }),
   ),
+  snapshot: v.picklist(["read", "skipped"]),
+  next_snapshot_at: when,
+  deletions: v.nullable(
+    v.strictObject({ checked: v.boolean(), held: v.nullable(v.picklist(HELD)), domains: v.array(text) }),
+  ),
+  changes: v.nullable(CHANGES),
+  replaced: v.nullable(v.strictObject({ replaced: count, named: count, waiting: count, refused: count })),
 })
 
 export const withStore = async <T>(
@@ -128,6 +164,7 @@ const receiptOf = (receipt: NonNullable<SyncReport["receipt"]>) => ({
   errors: receipt.errors,
   export: receipt.export,
   truncated: receipt.truncated,
+  sweep: receipt.sweep ?? null,
 })
 
 const issuesOf = (report: SyncReport) => [
@@ -145,7 +182,24 @@ const issuesOf = (report: SyncReport) => [
   ...(report.state === "partial" && report.restarted && report.restarts >= RESTARTS
     ? [{ code: "provider_error" as const, reason: "snapshot.restarting", source: "/restarted", message: RESTARTING }]
     : []),
+  ...(report.changesFailure
+    ? [
+        {
+          code: report.changesFailure.code,
+          reason: report.changesFailure.reason,
+          source: "/changes",
+          message: report.changesFailure.message,
+        },
+      ]
+    : []),
+  ...(report.noOwner
+    ? [{ code: "provider_error" as const, reason: "snapshot.no-owner", source: "/replaced", message: NO_OWNER }]
+    : []),
 ]
+
+const NO_OWNER =
+  "LinkedIn's snapshot named no owner (no PROFILE name that sent a message, no sent invitation), so every message " +
+  "reads as incoming and no fresh message was replaced by its snapshot copy"
 
 export const syncCommand = (): Command =>
   answerEntity(
@@ -158,20 +212,30 @@ export const syncCommand = (): Command =>
         `${IDENTITY.command} personal sync`,
         `${IDENTITY.command} personal sync --max-pages 10 --json`,
         `${IDENTITY.command} personal sync --rescan`,
+        `${IDENTITY.command} personal sync --allow-deletions 20`,
       ],
     }),
     "linkedin_sync",
     LINKEDIN_SYNC,
   )
-    .summary("copy LinkedIn's whole snapshot of your data into the local store")
+    .summary("copy fresh messages and LinkedIn's whole snapshot of your data into the local store")
     .description(
-      "copy LinkedIn's whole snapshot of your data into the local store, where wcat search finds it; a run stops " +
-        "before its deadline or --max-pages and the next one goes on from there",
+      "copy fresh messages from LinkedIn's changelog (at most once an hour) and LinkedIn's whole snapshot of your " +
+        "data (a new round at most once a day) into the local store, where chats, messages and wcat search find " +
+        "them; a run stops before its deadline or --max-pages and the next one goes on from there",
     )
-    .option("--rescan", "start the snapshot over from its first page, dropping a round in progress")
+    .option(
+      "--rescan",
+      "start the snapshot over from its first page now, dropping a round in progress and not waiting for its day",
+    )
     .option("--max-pages <pages>", "at most this many new snapshot pages in this run", positiveCount("--max-pages"))
-    .action(async function (this: Command, opts: { rescan?: boolean; maxPages?: number }) {
-      const { env, profile, run } = contextOf(this)
+    .option(
+      "--allow-deletions <count>",
+      "let a file the store holds back drop up to this many records LinkedIn no longer lists",
+      positiveCount("--allow-deletions"),
+    )
+    .action(async function (this: Command, opts: { rescan?: boolean; maxPages?: number; allowDeletions?: number }) {
+      const { env, profile, run, environment } = contextOf(this)
       const answer = await run(async () => {
         const token = tokenOf(this)
         const account = accountOf(profile, env)
@@ -184,6 +248,8 @@ export const syncCommand = (): Command =>
             checkpoint: checkpointFor(env, profile),
             budget: runBudgetOf(this, opts.maxPages),
             ...(opts.rescan ? { rescan: true } : {}),
+            ...(opts.allowDeletions === undefined ? {} : { allowDeletions: opts.allowDeletions }),
+            ...(environment.now ? { now: environment.now } : {}),
           }),
         )
         // The same command again, never --rescan: that would drop the round this run leaves in progress.
@@ -207,9 +273,16 @@ export const syncCommand = (): Command =>
             restarted: report.restarted,
             synced: report.synced,
             receipt: report.receipt && receiptOf(report.receipt),
+            snapshot: report.snapshot,
+            next_snapshot_at: report.nextSnapshotAt,
+            deletions: report.deletions,
+            changes: report.changes,
+            replaced: report.reconciled,
           },
           {
-            ...(report.complete ? {} : { meta: { complete: false, ...(issues.length ? { issues } : {}) } }),
+            ...(report.complete && !report.changesFailure
+              ? {}
+              : { meta: { complete: false, ...(issues.length ? { issues } : {}) } }),
             ...(report.next === "continue"
               ? {
                   next: [syncStep(again, "the sync stopped before its end, and running it again goes on from there")],

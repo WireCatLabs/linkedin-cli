@@ -496,7 +496,7 @@ it("status reads a damaged checkpoint or saved round as none, never failing", as
 it("account remove --delete-data deletes the round's checkpoint, its staged pages and the profile's copy", async () => {
   const profile = await signedInProfile()
   expect((await sync(profile)).code).toBe(0)
-  expect((await sync(profile, fakeLinkedIn(), "--max-pages", "2")).code).toBe(0)
+  expect((await sync(profile, fakeLinkedIn(), "--rescan", "--max-pages", "2")).code).toBe(0)
   expect(existsSync(checkpointOf(profile))).toBe(true)
   expect(existsSync(stagedOf(profile))).toBe(true)
   const removed = await runCli(["personal", "account", "remove", "--delete-data", "--yes", "--json"], profile)
@@ -524,7 +524,7 @@ it("a run its deadline stops answers partial with the same timeout next", async 
 it("account remove --dry-run changes nothing; --keep-data forgets the round but keeps the copy searchable", async () => {
   const profile = await signedInProfile()
   expect((await sync(profile)).code).toBe(0)
-  expect((await sync(profile, fakeLinkedIn(), "--max-pages", "2")).code).toBe(0)
+  expect((await sync(profile, fakeLinkedIn(), "--rescan", "--max-pages", "2")).code).toBe(0)
   const records = await storedRecords(profile.env)
   const dry = await runCli(["personal", "account", "remove", "--delete-data", "--dry-run", "--json"], profile)
   expect(dry.code, dry.err).toBe(0)
@@ -556,7 +556,7 @@ it("a repeat sync of the same snapshot changes nothing in the store", async () =
   const profile = await signedInProfile()
   const first = item(await sync(profile)).receipt as Record<string, number>
   const before = await storedRecords(profile.env)
-  const second = await sync(profile)
+  const second = await sync(profile, fakeLinkedIn(), "--rescan")
   expect(second.code, second.err).toBe(0)
   expect(item(second).receipt).toMatchObject({ created: 0, updated: 0, deleted: 0, unchanged: first.created })
   expect(before).toHaveLength(first.created as number)
@@ -566,10 +566,10 @@ it("a repeat sync of the same snapshot changes nothing in the store", async () =
 it("a 404 on the very first page is refused as no copy at all, and the stored copy stays (RISK-2350)", async () => {
   const profile = await signedInProfile()
   const first = item(await sync(profile)).receipt as Record<string, number>
-  const empty = await sync(profile, fakeLinkedIn({ pages: [] }))
+  const empty = await sync(profile, fakeLinkedIn({ pages: [] }), "--rescan")
   expect(empty.code).not.toBe(0)
   expect(empty.json()).toMatchObject({ error: { code: "provider_error", reason: "snapshot.empty" } })
-  const again = await sync(profile)
+  const again = await sync(profile, fakeLinkedIn(), "--rescan")
   expect(item(again).receipt).toMatchObject({ created: 0, deleted: 0, unchanged: first.created })
 })
 

@@ -64,7 +64,86 @@ export interface FakeOptions {
   uploadHost?: string
   /** A post that carries a video answers this, as a video LinkedIn has not finished processing may (not tried live). */
   videoNotReady?: boolean
+  /** The changelog's events, in any order: answered in `processedAt` order from `startTime` on, inclusive. */
+  changes?: readonly ChangeEvent[]
+  /** The changelog alone answers this status, as when LinkedIn throttles it or has not enabled it yet. */
+  changesFailWith?: number
 }
+
+/**
+ * A Member Changelog event as LinkedIn's messages page documents it and the owner's capture of 2026-12-03 showed it:
+ * no `processedActivity`, empty sibling lists, `paging.total` 0.
+ */
+export interface ChangeEvent {
+  id: number
+  capturedAt: number
+  processedAt: number
+  owner: string
+  actor: string
+  resourceName: string
+  resourceId: string
+  method: "CREATE" | "UPDATE" | "PARTIAL_UPDATE" | "DELETE"
+  activity: Record<string, unknown>
+  activityId: string
+  activityStatus: "SUCCESS" | "FAILURE" | "SUCCESSFUL_REPLAY"
+  siblingActivities: unknown[]
+  parentSiblingActivities: unknown[]
+}
+
+export const THREAD_URN = (id: string) => `urn:li:messagingThread:${id}`
+
+/**
+ * A message event: outbound when `author` is the member, as LinkedIn tells direction by `actor`. `at` is the capture
+ * time; `processedAt` defaults to it.
+ */
+export const messageEvent = ({
+  id,
+  resourceId = `2-fake-message-${id}`,
+  at,
+  processedAt = at,
+  author = FAKE_MEMBER,
+  thread = "2-fake-conversation-1",
+  text,
+  method = "CREATE",
+  status = "SUCCESS",
+  activityId = `fake-activity-${id}`,
+}: {
+  id: number
+  resourceId?: string
+  at: number
+  processedAt?: number
+  author?: string
+  thread?: string
+  text?: string
+  method?: ChangeEvent["method"]
+  status?: ChangeEvent["activityStatus"]
+  activityId?: string
+}): ChangeEvent => ({
+  id,
+  capturedAt: at,
+  processedAt,
+  owner: FAKE_MEMBER,
+  actor: author,
+  resourceName: "messages",
+  resourceId,
+  method,
+  activity:
+    method === "DELETE"
+      ? {}
+      : {
+          $URN: `urn:li:messagingMessage:${resourceId}`,
+          author,
+          owner: author,
+          thread: THREAD_URN(thread),
+          createdAt: at,
+          deliveredAt: at,
+          content: { format: "TEXT", fallback: text ?? "" },
+        },
+  activityId,
+  activityStatus: status,
+  siblingActivities: [],
+  parentSiblingActivities: [],
+})
 
 const person = (first: string, last: string, slug: string) => ({
   "First Name": first,
@@ -253,8 +332,18 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
         return badRequest("count must be between 1 and 50; 10 is recommended")
       if (query.startTime !== undefined && !/^\d+$/.test(query.startTime)) return badRequest("Invalid startTime")
       if (options.dataNotEnabled) return NOT_ENABLED
+      if (options.changesFailWith)
+        return {
+          status: options.changesFailWith,
+          body: { code: "SCRIPTED", message: "scripted", status: options.changesFailWith },
+        }
+      const from = Number(query.startTime ?? 0)
+      const elements = [...(options.changes ?? [])]
+        .sort((a, b) => a.processedAt - b.processedAt)
+        .filter(({ processedAt }) => processedAt >= from)
+        .slice(0, count)
       // The capture's total was 0 beside three elements: LinkedIn's total here counts nothing.
-      return { status: 200, body: { paging: { start: 0, count, links: [], total: 0 }, elements: [] } }
+      return { status: 200, body: { paging: { start: 0, count, links: [], total: 0 }, elements } }
     },
   }
 
