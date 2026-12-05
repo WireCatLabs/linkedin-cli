@@ -22,8 +22,9 @@
   <a href="https://github.com/WireCatLabs/linkedin-cli/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0"></a>
 </p>
 
-**Beta.** Reading and syncing your LinkedIn data, text posts and video posts are tried on a real account. Link posts
-and photo posts follow LinkedIn's docs and are not tried yet.
+**Beta.** LinkedIn support is new. Reading and syncing your data, text posts and video posts are tried on a real
+account. Link and photo posts follow LinkedIn's docs and are not tried yet. Command names, settings and what a sync
+copies may still change.
 
 - **Your LinkedIn inbox where your agent can read it.** `sync` copies your messages, connections, invitations and
   profile to your computer, and WireCat's search finds them next to your mail and chats.

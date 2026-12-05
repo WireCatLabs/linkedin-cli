@@ -17,7 +17,7 @@ lnkd reads the owner's own LinkedIn data with a token the owner made for LinkedI
 profile with a posting token publishes the owner's posts, and only the owner runs that. `sync` copies fresh messages
 from LinkedIn's changelog and LinkedIn's whole snapshot into the shared WireCat store on this computer; `chats`,
 `messages` and `search messages` read that copy on the data portability profile; `api` reads LinkedIn live.
-lnkd is in beta.
+lnkd is in beta: command names and settings may still change.
 
 > **Read messages from the copy.** `lnkd <profile> search messages '<words>' --json` with the shared filters
 > (`from:anna`, `from:me`, `-from:me`, `chat:"Anna Example"`, `date:>=7d`), `lnkd <profile> chats list --json`,
