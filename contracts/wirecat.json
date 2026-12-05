@@ -75,7 +75,7 @@
       "path": [
         "sync"
       ],
-      "summary": "copy LinkedIn's whole snapshot of your data into the local store",
+      "summary": "copy fresh messages and LinkedIn's whole snapshot of your data to this computer",
       "effects": {
         "remote": "read",
         "local": "write"
@@ -94,6 +94,84 @@
       },
       "permission": "status",
       "entity": "linkedin_sync_progress"
+    },
+    {
+      "path": [
+        "chats",
+        "list"
+      ],
+      "summary": "chats, newest first, archived ones included",
+      "effects": {
+        "remote": "none",
+        "local": "read"
+      },
+      "permission": "chats.list",
+      "entity": "chat"
+    },
+    {
+      "path": [
+        "chats",
+        "show"
+      ],
+      "summary": "one chat: its kind, unread count, last message time and who is in it",
+      "effects": {
+        "remote": "none",
+        "local": "read"
+      },
+      "permission": "chats.show",
+      "entity": "chat"
+    },
+    {
+      "path": [
+        "messages",
+        "list"
+      ],
+      "summary": "a chat's messages, oldest to newest",
+      "effects": {
+        "remote": "none",
+        "local": "read"
+      },
+      "permission": "messages.list",
+      "entity": "message"
+    },
+    {
+      "path": [
+        "messages",
+        "show"
+      ],
+      "summary": "one message, by its chat and id or by its msg: locator",
+      "effects": {
+        "remote": "none",
+        "local": "read"
+      },
+      "permission": "messages.show",
+      "entity": "message"
+    },
+    {
+      "path": [
+        "messages",
+        "context"
+      ],
+      "summary": "a message and what came either side of it, oldest first",
+      "effects": {
+        "remote": "none",
+        "local": "read"
+      },
+      "permission": "messages.context",
+      "entity": "message_context"
+    },
+    {
+      "path": [
+        "search",
+        "messages"
+      ],
+      "summary": "find messages by words and filters",
+      "effects": {
+        "remote": "read",
+        "local": "read"
+      },
+      "permission": "search.messages",
+      "entity": "message"
     },
     {
       "path": [
@@ -570,6 +648,22 @@
     }
   ],
   "entities": {
+    "chat": {
+      "fields": [
+        "id",
+        "title",
+        "kind",
+        "unread_count",
+        "last_message_at",
+        "participants_count"
+      ]
+    },
+    "message": {
+      "fields": [
+        "id",
+        "date"
+      ]
+    },
     "api_operation": {
       "fields": [
         "effect",

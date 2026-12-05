@@ -6,8 +6,10 @@ Account commands start with your profile, a name you choose; none is ever assume
 For agents: lnkd skill show — read it before anything else
 
 What you can do:
-  sync                       copy LinkedIn's whole snapshot of your data; searchable with wcat
+  sync                       copy fresh messages and LinkedIn's whole snapshot of your data
   status                     the last sync and its rows per domain
+  chats list                 your conversations, from the copy
+  search messages            find messages by words, from:, chat:, date:
   api member-snapshot-data   one page of one domain: --domain INBOX, CONNECTIONS, …
   api member-change-logs     what changed in the last 28 days
   api member-authorizations  whose token it is, and when they consented

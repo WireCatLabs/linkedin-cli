@@ -125,7 +125,7 @@ lnkd sync [options]
 
 **Returns:** linkedin sync — provider, profile, account, state, complete, stopped, progress, round_started_at, and 10 more; every field: lnkd commands info sync
 
-**Example:** `lnkd personal sync`, `lnkd personal sync --max-pages 10 --json`, `lnkd personal sync --rescan`, `lnkd personal sync --allow-deletions 20`
+**Example:** `lnkd personal sync`, `lnkd personal sync --max-pages 10 --json`, `lnkd personal sync --rescan`
 
 ## `lnkd status`
 

@@ -389,7 +389,7 @@ describe("the snapshot round and deletions", () => {
     expect((await listed(profile)).map(({ text }) => text)).toContain("Hello from the fake")
 
     profile.later(DAY)
-    const agreed = await sync(profile, fakeLinkedIn({ pages: snapshotWith(fewer) }))
+    const agreed = await sync(profile, fakeLinkedIn({ pages: snapshotWith(fewer) }), "--allow-deletions", "5")
     expect(item(agreed)).toMatchObject({ deletions: { checked: true }, receipt: { sweep: { deleted: 1 } } })
     expect((await listed(profile)).map(({ text }) => text)).not.toContain("Hello from the fake")
     expect(await liveIds(profile.env)).toHaveLength(1)

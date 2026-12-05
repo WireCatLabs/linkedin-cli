@@ -220,13 +220,12 @@ export const syncCommand = (): Command =>
         `${IDENTITY.command} personal sync`,
         `${IDENTITY.command} personal sync --max-pages 10 --json`,
         `${IDENTITY.command} personal sync --rescan`,
-        `${IDENTITY.command} personal sync --allow-deletions 20`,
       ],
     }),
     "linkedin_sync",
     LINKEDIN_SYNC,
   )
-    .summary("copy fresh messages and LinkedIn's whole snapshot of your data into the local store")
+    .summary("copy fresh messages and LinkedIn's whole snapshot of your data to this computer")
     .description(
       "copy fresh messages from LinkedIn's changelog (at most once an hour) and LinkedIn's whole snapshot of your " +
         "data (a new round at most once a day) into the local store, where chats, messages and wcat search find " +
