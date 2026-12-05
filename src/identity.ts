@@ -13,7 +13,7 @@ export const IDENTITY: AppIdentity = {
   envPrefix: "LNKD",
   description:
     "your own LinkedIn data (messages, connections, invitations, profile) through LinkedIn's official data " +
-    "portability API, read-only, for agents",
+    "portability API for agents, and posts you publish yourself through Share on LinkedIn",
   version: VERSION,
   issues: "https://github.com/WireCatLabs/linkedin-cli/issues/new",
   messenger: false,
@@ -26,15 +26,19 @@ export const IDENTITY: AppIdentity = {
 export const DESKTOP = {
   ...IDENTITY,
   docs: "https://github.com/WireCatLabs/linkedin-cli#readme",
-  hosts: ["api.linkedin.com"],
-  tagline: "Your LinkedIn messages and contacts, read-only",
+  // www.linkedin.com takes image and video uploads (FIND-2997, the Videos API's samples).
+  hosts: ["api.linkedin.com", "www.linkedin.com"],
+  tagline: "Your LinkedIn messages and contacts, and your posts",
   // Desktop takes 40 characters here.
   syncs: "messages, contacts, invitations, profile",
   signIn: {
     gives:
       "Lets your agent read your own LinkedIn data through LinkedIn's official data portability API: messages, " +
-      "connections, invitations and profile. It never writes to LinkedIn. Only for members in the EEA and Switzerland.",
-    asks: "An access token from your own LinkedIn developer app, with the Member Data Portability API (Member).",
+      "connections, invitations and profile. Only for members in the EEA and Switzerland. A second profile can " +
+      "publish your posts, each after you say yes.",
+    asks:
+      "An access token from your own LinkedIn developer app, with the Member Data Portability API (Member); for " +
+      "posting, a token of a second app with Share on LinkedIn.",
     // Desktop signs in from this alone: it asks for the token in its window and sends it on stdin.
     methods: [
       {

@@ -2,7 +2,9 @@
 
 `lnkd` reads your own LinkedIn data through LinkedIn's official Member Data Portability API: your profile,
 connections, invitations and messages, one page at a time, and the changes of the last 28 days. LinkedIn opens this
-API only to members in the EEA and Switzerland, with a token from your own LinkedIn app. `lnkd` only reads.
+API only to members in the EEA and Switzerland, with a token from your own LinkedIn app. A second profile, with a
+token of a second app that has Share on LinkedIn, publishes the posts you write with `posts create`, each after you
+say yes.
 
 This version signs in with `session`, copies LinkedIn's whole snapshot of your data into the shared WireCat store on
 this computer with `sync`, where `wcat search all` finds it, and reads LinkedIn live with `api`. `status` says how far

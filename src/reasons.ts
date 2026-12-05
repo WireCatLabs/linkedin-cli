@@ -17,6 +17,13 @@ const OWN: [reason: string, code: string, message: string][] = [
   ["snapshot.unreadable", "invalid_response", "LinkedIn's snapshot page is not a list of domains and rows"],
   ["sync.other-member", "authentication_error", "the token is another LinkedIn member's than the profile's"],
   ["linkedin.version-refused", "provider_error", "LinkedIn no longer serves the API version lnkd sends"],
+  ["session.posting-only", "authentication_error", "the profile holds a posting token, which cannot read your data"],
+  ["session.not-posting", "authentication_error", "the profile holds a data portability token, which cannot post"],
+  ["session.unreadable", "authentication_error", "the profile's saved sign-in cannot be read"],
+  ["posts.access-denied", "permission_error", "LinkedIn refused the posting token: it lacks w_member_social"],
+  ["posts.refused", "validation_error", "LinkedIn refused the post, the file or the delete; nothing was posted"],
+  ["posts.unreadable", "invalid_response", "LinkedIn's answer to a posting request is not the documented shape"],
+  ["posts.upload-host", "invalid_response", "LinkedIn answered an upload address on a host lnkd does not send to"],
 ]
 
 export const REASONS = defineReasons(

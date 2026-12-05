@@ -1,7 +1,7 @@
 {
   "wcat_manifest": 2,
   "name": "lnkd",
-  "description": "your own LinkedIn data (messages, connections, invitations, profile) through LinkedIn's official data portability API, read-only, for agents",
+  "description": "your own LinkedIn data (messages, connections, invitations, profile) through LinkedIn's official data portability API for agents, and posts you publish yourself through Share on LinkedIn",
   "docs_url": "https://github.com/WireCatLabs/linkedin-cli#readme",
   "package": "@wirecat/linkedin-cli",
   "bin": "wcat-lnkd",
@@ -168,6 +168,94 @@
         "local": "none"
       },
       "permission": "api.member-change-logs"
+    },
+    {
+      "path": [
+        "posts",
+        "list"
+      ],
+      "summary": "posts published from this profile, newest first",
+      "effects": {
+        "remote": "none",
+        "local": "read"
+      },
+      "permission": "posts.list",
+      "entity": "content_post"
+    },
+    {
+      "path": [
+        "posts",
+        "show"
+      ],
+      "summary": "one post with its text, its authors and tags by name, its earlier versions…",
+      "effects": {
+        "remote": "none",
+        "local": "read"
+      },
+      "permission": "posts.show",
+      "entity": "content_post_detail"
+    },
+    {
+      "path": [
+        "posts",
+        "create"
+      ],
+      "summary": "publish a new post now: the channel keeps no draft and cannot be read back",
+      "effects": {
+        "remote": "write",
+        "local": "write"
+      },
+      "permission": "posts.create",
+      "entity": "content_write"
+    },
+    {
+      "path": [
+        "posts",
+        "delete"
+      ],
+      "summary": "delete a post this profile published, for good: the channel has no trash",
+      "effects": {
+        "remote": "write",
+        "local": "write"
+      },
+      "permission": "posts.delete",
+      "entity": "content_write"
+    },
+    {
+      "path": [
+        "posts",
+        "update"
+      ],
+      "summary": "not on this channel: a post on this channel cannot change once it is out;…",
+      "effects": {
+        "remote": "none",
+        "local": "none"
+      },
+      "permission": "posts.update"
+    },
+    {
+      "path": [
+        "posts",
+        "publish"
+      ],
+      "summary": "not on this channel: posts create publishes at once on this channel: there…",
+      "effects": {
+        "remote": "none",
+        "local": "none"
+      },
+      "permission": "posts.publish"
+    },
+    {
+      "path": [
+        "posts",
+        "unpublish"
+      ],
+      "summary": "not on this channel: this channel has no draft to take a post back to; posts…",
+      "effects": {
+        "remote": "none",
+        "local": "none"
+      },
+      "permission": "posts.unpublish"
     },
     {
       "path": [
@@ -488,6 +576,11 @@
         "tag"
       ]
     },
+    "content_post": {
+      "fields": [
+        "type"
+      ]
+    },
     "run": {
       "fields": [
         "run_id",
@@ -522,6 +615,7 @@
   "network": {
     "hosts": [
       "api.linkedin.com",
+      "www.linkedin.com",
       "registry.npmjs.org",
       "huggingface.co",
       "*.huggingface.co",
@@ -531,7 +625,7 @@
     ]
   },
   "desktop": {
-    "tagline": "Your LinkedIn messages and contacts, read-only",
+    "tagline": "Your LinkedIn messages and contacts, and your posts",
     "profiles": {
       "args": [
         "session",
@@ -574,8 +668,8 @@
       "start"
     ],
     "signIn": {
-      "gives": "Lets your agent read your own LinkedIn data through LinkedIn's official data portability API: messages, connections, invitations and profile. It never writes to LinkedIn. Only for members in the EEA and Switzerland.",
-      "asks": "An access token from your own LinkedIn developer app, with the Member Data Portability API (Member).",
+      "gives": "Lets your agent read your own LinkedIn data through LinkedIn's official data portability API: messages, connections, invitations and profile. Only for members in the EEA and Switzerland. A second profile can publish your posts, each after you say yes.",
+      "asks": "An access token from your own LinkedIn developer app, with the Member Data Portability API (Member); for posting, a token of a second app with Share on LinkedIn.",
       "methods": [
         {
           "id": "token",

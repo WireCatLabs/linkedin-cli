@@ -7,7 +7,7 @@ ran it · ⛔ not tested offline, with the reason and where it is checked instea
 Measured from the test run (`coverage/argv.jsonl`), not searched for — see
 [TESTING.md](TESTING.md) for how, and for the states and failures that cut across commands.
 
-**83 ✅ · 29 ⛔ · 0 ❌** — 42 commands, 70 options.
+**102 ✅ · 29 ⛔ · 0 ❌** — 49 commands, 82 options.
 
 | Command | Option | | Note |
 |---|---|---|---|
@@ -40,6 +40,25 @@ Measured from the test run (`coverage/argv.jsonl`), not searched for — see
 | `api member-change-logs` | `--q` | ✅ |  |
 | `api member-change-logs` | `--count` | ✅ |  |
 | `api member-change-logs` | `--start-time` | ✅ |  |
+| `posts list` |  | ✅ |  |
+| `posts list` | `--limit` | ✅ |  |
+| `posts list` | `--page` | ✅ |  |
+| `posts show` |  | ✅ |  |
+| `posts create` |  | ✅ |  |
+| `posts create` | `--text` | ✅ |  |
+| `posts create` | `--text-file` | ✅ |  |
+| `posts create` | `--visibility` | ✅ |  |
+| `posts create` | `--link` | ✅ |  |
+| `posts create` | `--title` | ✅ |  |
+| `posts create` | `--photo` | ✅ |  |
+| `posts create` | `--photo-alt` | ✅ |  |
+| `posts create` | `--video` | ✅ |  |
+| `posts create` | `--at-time` | ✅ |  |
+| `posts delete` |  | ✅ |  |
+| `posts delete` | `--allow-delete` | ✅ |  |
+| `posts update` |  | ✅ |  |
+| `posts publish` |  | ✅ |  |
+| `posts unpublish` |  | ✅ |  |
 | `doctor` |  | ✅ |  |
 | `doctor` | `--online` | ✅ |  |
 | `doctor reports show` |  | ⛔ | cli-core's appDoctorCommand; its app-mcp-command test creates and shows a report |

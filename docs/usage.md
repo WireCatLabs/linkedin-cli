@@ -29,7 +29,8 @@ leaves Hermes out. `lnkd personal mcp serve` serves the profile's commands over 
 claude mcp add lnkd -- lnkd personal mcp serve
 ```
 
-The server offers every command, the ones that write included. The profile's permissions decide what runs, as
+The server offers every command, the ones that write included, except `posts create` and `posts delete`: only a
+person at a terminal publishes or deletes a LinkedIn post. The profile's permissions decide what runs, as
 [settings](configuration.md#permissions) explains.
 
 For ChatGPT and Claude in the browser,

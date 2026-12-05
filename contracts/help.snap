@@ -1,5 +1,5 @@
 lnkd — your own LinkedIn data (messages, connections, invitations, profile) through LinkedIn's
-official data portability API, read-only, for agents
+official data portability API for agents, and posts you publish yourself through Share on LinkedIn
 
 Usage: lnkd <profile> <command> [options]
 Account commands start with your profile, a name you choose; none is ever assumed.
@@ -12,6 +12,7 @@ What you can do:
   api member-change-logs     what changed in the last 28 days
   api member-authorizations  whose token it is, and when they consented
   api list                   every operation, without calling LinkedIn
+  posts create               publish a post with a posting profile, after you say yes
 
 Search everything:    wcat search all '<words>' --compact   this tool's data with mail, chats and notes
 Other WireCat tools:  wcat --help

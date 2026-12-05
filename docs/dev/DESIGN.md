@@ -16,13 +16,16 @@ for the EU's Digital Markets Act. It adds to the archive import `wcat` already h
   needs a company and LinkedIn's review, and its terms forbid sharing access credentials. WireCat ships no LinkedIn
   app. The user creates one on the Developer Portal with the "Member Data Portability (Member) Default Company" page,
   requests the product, and makes a token in the OAuth Token Generator with scope `r_dma_portability_self_serve`.
-- **Read-only.** No command writes to LinkedIn.
+- **Posts, and no other write.** `posts create|delete` publish and delete the member's own posts through Share on
+  LinkedIn, on a second profile with a second app's token (see Posts). Nothing else writes to LinkedIn.
 - **What it never does:** no browser session, no cookies, no LinkedIn web-app ("Voyager") API, no scraping, no
-  lookups of other members, no writes. The token is never an argument, never printed, never in a log or run record.
+  lookups of other members, no message, invitation or profile write. The token is never an argument, never printed,
+  never in a log or run record.
 
 ## Answers
 
 - **Category:** messenger
+- **Kinds:** messages, content
 - **Content languages:** en, ru, es
 - **Sign-in:** an API token or key
 - **The API:** official API documentation only
@@ -158,6 +161,30 @@ Languages: en, ru, es.
   deletes only the token. LinkedIn offers no revoke call for this token: the member removes the app under
   [Permitted Services](https://www.linkedin.com/psettings/permitted-services), which `session end` and the security
   page name. cli-core's `account remove` answer has no place for such a note.
+
+## Posts
+
+cli-core's content domain, as a channel that publishes on create (`addContentCommands({ publishes })` over
+`ContentPublisher`, cli-core 3.14): `posts create|delete`, `posts list|show` from the copy, and `posts
+update|publish|unpublish` that refuse with the reason. The kind `content` runs `contentPublishContract` over the
+adapter (`src/linkedin/posts.test.ts`).
+
+- **Two profiles (branch B).** LinkedIn adds no other product to the data portability app (FIND-2996), so posting is
+  a second app (Share on LinkedIn, OpenID Connect) and a second profile. `session start` asks `memberAuthorizations`
+  first; a 403 there (a posting token, live FIND-2997) is followed by `/v2/userinfo`, whose `sub` is the author
+  `urn:li:person:<sub>`, kept in the profile's entry beside the token (`src/sign-in.ts`). `sync` and `api` on a
+  posting profile, and `posts create` on a data portability one, refuse with the other profile's setup. Nothing
+  picks a profile.
+- **Wire format** in one place, `src/linkedin/posts.ts`: `Linkedin-Version: 202611` for posts, images and videos,
+  202312 stays for data portability. All fifteen reserved little-text characters are escaped; live, an escaped
+  `#word` still becomes a hashtag (FIND-2999).
+- **Uploads** go to `www.linkedin.com` only, refused before any byte or token on another host. Images carry the token
+  (live); video parts do not (Videos API sample, not tried live).
+- **Never sent twice.** A post's answer lost or a 5xx is `outcome_unknown`; `retrying` resends a write only on 429.
+- **Agents:** posting commands are never MCP tools (NEED-2994 A; cli-core sets `mcp: false` for a channel that
+  publishes on create). The skill tells an agent to write the text and hand the owner the command.
+- **Stored:** the whole text, URN, time and visibility per post (NEED-2997 B), under the author's account.
+- **Visibility** has no default (NEED-3007 C).
 
 ## Not built yet
 

@@ -84,7 +84,7 @@ it("refuses an unknown domain, an unknown parameter and a count outside 1 to 50 
 it("reaches no host but LinkedIn's", async () => {
   const service = fakeLinkedIn()
   await expect(
-    service.fetch("https://www.linkedin.com/rest/memberAuthorizations", { headers: HEADERS }),
+    service.fetch("https://media.licdn.com/rest/memberAuthorizations", { headers: HEADERS }),
   ).rejects.toThrow()
 })
 

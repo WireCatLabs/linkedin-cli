@@ -21,6 +21,7 @@ import {
 import type { Command } from "commander"
 import { accountCommand } from "./commands/account.js"
 import { apiCommand } from "./commands/api.js"
+import { postsCommands } from "./commands/posts.js"
 import { sessionCommand } from "./commands/session.js"
 import { statusCommand } from "./commands/status.js"
 import { syncCommand } from "./commands/sync.js"
@@ -62,6 +63,7 @@ const FIRST_SCREEN: FirstScreen = {
     { command: "api member-change-logs", does: "what changed in the last 28 days" },
     { command: "api member-authorizations", does: "whose token it is, and when they consented" },
     { command: "api list", does: "every operation, without calling LinkedIn" },
+    { command: "posts create", does: "publish a post with a posting profile, after you say yes" },
   ],
   start: "lnkd personal session start",
 }
@@ -80,6 +82,7 @@ export const definition = (): ProgramDefinition => ({
     statusCommand(),
     accountCommand(),
     apiCommand(),
+    ...postsCommands(),
     appDoctorCommand(IDENTITY, configuration, { packageName: PACKAGE }),
     skillCommand(IDENTITY, SKILL),
     mcpCommand(),
