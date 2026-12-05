@@ -157,7 +157,9 @@ Languages: en, ru, es.
   `round-rows.json` beside the checkpoint, so a table cut short while new rows arrived still holds. A file LinkedIn
   cuts short below cli-core's hold (24 of 40 rows) would otherwise delete real records; a row that is really gone
   is missing from the next round too and goes then. Two rounds cut short at the same rows look like a real deletion:
-  the rule cannot tell them apart. A first round, a partial run, an unsteady or restarted round never deletes. The
+  the rule cannot tell them apart. An edited row (a connection's new job) also counts as missing for one round,
+  so a busy profile may hold deletions often; comparing the record ids the sweep deletes would avoid that, but
+  cli-core does not export its converter's ids yet. A first round, a partial run, an unsteady or restarted round never deletes. The
   answer says why in `deletions.held` (`first-round`, `not-whole`, `previous-not-whole`, `rows-missing` with
   `missing`, rows per domain). Records the
   changelog wrote carry no file, so the sweep never takes them. `paging.total` cannot prove a round whole:

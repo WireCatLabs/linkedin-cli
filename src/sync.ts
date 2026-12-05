@@ -302,7 +302,7 @@ export const syncProfile = async ({
     reconcile({ store, account, batch: now().toISOString(), now: now(), ...(noOwner === undefined ? {} : { noOwner }) })
   const extra = { changes, changesFailure, noOwner: false, deletions: null }
   // Apart from the last saved round: a round the store refused rows of is not saved, yet it was read.
-  const ended = (await store.sync.syncState(keyOf(account), ROUND_ENDED))?.value
+  const ended = (await store.sync.syncState(keyOf(account), ROUND_ENDED))?.value ?? previous?.at
   const due = ended === undefined ? undefined : Date.parse(ended) + SNAPSHOT_EVERY
   // A round in progress always goes on: only a new one waits for its day.
   if (cursor === undefined && !rescan && due !== undefined && now().getTime() < due)

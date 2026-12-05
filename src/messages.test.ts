@@ -197,6 +197,23 @@ describe("fresh messages from the changelog", () => {
     expect(await liveIds(profile.env)).toHaveLength(2)
   })
 
+  it("more events at one instant than LinkedIn's largest page are reported, and the next read starts after them", async () => {
+    const profile = await signedInProfile()
+    const instant = profile.at() - HOUR
+    const changes = Array.from({ length: 60 }, (_, n) => messageEvent({ id: n + 1, at: instant, text: `Burst ${n}` }))
+    const stuck = await sync(profile, fakeLinkedIn({ pages: snapshotWith(OLD), changes }))
+    expect(item(stuck).changes).toMatchObject({ stuck: true, events: 50 })
+    expect(stuck.json()).toMatchObject({
+      meta: { complete: false, issues: [expect.objectContaining({ reason: "changes.stuck" })] },
+    })
+
+    profile.later(HOUR)
+    const next = fakeLinkedIn({ pages: snapshotWith(OLD), changes })
+    const ran = await sync(profile, next)
+    expect(calls(next, CHANGES_PATH)[0]?.query.startTime).toBe(String(instant + 1))
+    expect(item(ran).changes).toMatchObject({ stuck: false, events: 0 })
+  })
+
   it("an event processed long after its capture is still read, as the cursor follows processedAt", async () => {
     const profile = await signedInProfile()
     const at = profile.at() - 3 * HOUR

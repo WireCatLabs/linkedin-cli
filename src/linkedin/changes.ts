@@ -58,8 +58,8 @@ export interface ChangesRead {
   unreadable: number
   /** The read stopped at MAX_CHANGE_PAGES with more to come. */
   more: boolean
-  /** More events than LinkedIn's largest page share one instant: the cursor cannot move past them. */
-  stuck: boolean
+  /** More events than LinkedIn's largest page share this instant: paging by time cannot pass them. */
+  stuckAt: number | undefined
 }
 
 /**
@@ -100,15 +100,15 @@ export const readChanges = async (
       events.push(event)
       fresh++
     }
-    if (elements.length < size) return { events, unreadable, more: false, stuck: false }
+    if (elements.length < size) return { events, unreadable, more: false, stuckAt: undefined }
     if (fresh === 0) {
       // A full page of events already read: more than a page share the cursor's instant, and paging by time alone
       // cannot pass them. LinkedIn's largest page is the one way through; past it the read is stuck.
-      if (size === MAX_PAGE) return { events, unreadable, more: true, stuck: true }
+      if (size === MAX_PAGE) return { events, unreadable, more: true, stuckAt: from }
       size = MAX_PAGE
     }
   }
-  return { events, unreadable, more: true, stuck: false }
+  return { events, unreadable, more: true, stuckAt: undefined }
 }
 
 /** A message event's content as lnkd stores it, or why it cannot. */

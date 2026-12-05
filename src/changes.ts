@@ -325,7 +325,7 @@ export const syncChanges = async ({
     next_read_at: new Date(at + CHANGES_EVERY).toISOString(),
     events: read.events.length,
     more: read.more,
-    stuck: read.stuck,
+    stuck: read.stuckAt !== undefined,
   }
   report.skipped = { other, failed, unreadable: unreadable + read.unreadable, finished: 0, edits: 0 }
 
@@ -397,6 +397,11 @@ export const syncChanges = async ({
   const atLatest = read.events.filter(({ processedAt }) => processedAt === latest).map(({ id }) => id)
   state.at_cursor = latest === state.cursor ? [...new Set([...state.at_cursor, ...atLatest])] : atLatest
   state.cursor = latest
+  if (read.stuckAt !== undefined && read.stuckAt >= latest) {
+    // Otherwise every read for 28 days stops at the same instant; the snapshot brings its unread messages.
+    state.cursor = read.stuckAt + 1
+    state.at_cursor = []
+  }
   state.read_at = now.toISOString()
   state.since ??= new Date(at - REACH).toISOString()
   report.since = state.since

@@ -202,8 +202,8 @@ const issuesOf = (report: SyncReport) => [
 ]
 
 const STUCK =
-  "more than 50 changelog events share one instant, so the changelog cannot page past them; fresh messages wait " +
-  "for the snapshot until LinkedIn's changelog moves on"
+  "more than 50 changelog events share one instant, so the changelog cannot page through them; the next read starts " +
+  "after that instant, and the messages it skipped come with the next snapshot round"
 
 const NO_OWNER =
   "LinkedIn's snapshot named no owner (no PROFILE name that sent a message, no sent invitation), so every message " +
