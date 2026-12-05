@@ -285,8 +285,8 @@ it("a 401 after pages of the round answered means the token expired, in this run
 
 it("rows the store refuses make the answer incomplete with issues, and the round is not marked as a sync", async () => {
   const profile = await signedInProfile()
-  // cli-core clips a document at 1,040,000 bytes while the store takes 1,000,000 characters: such a table is refused.
-  const huge: SnapshotPage = { domain: "ALL_LIKES", rows: [{ Link: "x".repeat(1_020_000) }] }
+  // A domain's table is a document titled by its file name, which cli-core does not clip to the store's 500.
+  const huge: SnapshotPage = { domain: "A".repeat(600), rows: [{ Link: "https://example.com" }] }
   const ran = await sync(profile, fakeLinkedIn({ pages: [...SNAPSHOT, huge] }))
   expect(ran.code, ran.err).toBe(0)
   expect(ran.json()).toMatchObject({

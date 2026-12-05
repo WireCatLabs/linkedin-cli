@@ -1,6 +1,6 @@
 ---
 name: linkedin-cli
-description: Read the owner's own LinkedIn data with lnkd, the WireCat CLI - messages, connections, invitations and profile through LinkedIn's official data portability API, read-only, with JSON answers. Use when a task needs the owner's LinkedIn data.
+description: Read the owner's own LinkedIn data with lnkd, the WireCat CLI - messages, connections, invitations and profile through LinkedIn's official data portability API, read-only, with JSON answers. Searches start with `wcat search all` once lnkd has synced; lnkd's live api reads are the fallback. Use when a task needs the owner's LinkedIn data.
 metadata:
   openclaw:
     requires:
