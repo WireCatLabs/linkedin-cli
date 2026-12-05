@@ -5,5 +5,5 @@
   cannot process, or one still processing after two minutes, posts nothing and says so (`posts.video-failed`,
   `posts.video-processing`). Video posting is now tried on a real account: the upload, the post and its delete.
 - **A sync or a posts command that its deadline or a signal stops now closes the local store too.**
-- **Refusals name the command to run with your profile**, such as ``run `lnkd personal session start` again``, and
-  the flag a refusal is about, such as `--title`.
+- **`sync`, `session` and `posts` refusals name the command to run with your profile**, such as
+  ``run `lnkd personal session start` again``.

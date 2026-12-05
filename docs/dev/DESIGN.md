@@ -84,9 +84,11 @@ Languages: en, ru, es.
   raise a reason with `check: "session.start"` or a bare `option` such as `title`; `src/commands/words.ts` turns them
   into ``run `lnkd <profile> session start` again`` and `--title`, for sync, the `api` group, `session` and the
   publisher cli-core's posts commands call. The `api` group's failure hook has no profile, so it says `<profile>`.
+  `src/sign-in.ts` still names `session start`: only the command layer and `src/context.ts` call it, so it counts
+  as the command layer.
 - **The store is tracked** (WC-LIFE-3). `sync`, `status` and the posts commands hand the store to the run's `track`,
-  so a timeout or a signal closes it; `src/commands/tracked.ts` makes the command's close and the runner's one close,
-  as SQLite refuses a second.
+  so a timeout or a signal closes it; `src/commands/tracked.ts` makes the command's close and the runner's close one
+  call, as SQLite refuses a second. The posts commands also track an abort of the wait for a video.
 - **Pace:** 30 requests a minute, burst 3 (`PACE` in `src/context.ts`). LinkedIn publishes no number, only daily
   limits per app and member
   ([rate limits](https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/rate-limits)).
@@ -263,7 +265,8 @@ adapter (`src/linkedin/posts.test.ts`).
   (live, FIND-2997); video parts do not (live, FIND-3004).
 - **Video posts, live (FIND-3004).** `w_member_social` registers a video; a 6.3 MB file went up in two parts, each
   PUT answered 200 with an ETag without quotes, and the finalize 200. The token may read the video's status, which was
-  `AVAILABLE` about 10 s after the finalize, so `prepare` reads it every 5 s for up to two minutes before the post:
+  `AVAILABLE` about 10 s after the finalize, so `prepare` reads it every 5 s for up to two minutes before the post
+  (a run that stops ends the wait):
   `PROCESSING_FAILED` is `posts.video-failed`, still processing after that is `posts.video-processing`, and nothing
   is posted either way. A 403 on that read falls back to posting at once. The post answered 201 with an id of kind
   `urn:li:ugcPost:` where a text post's is `urn:li:share:` (FIND-2998); lnkd keeps whatever `x-restli-id` names. The

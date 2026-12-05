@@ -161,11 +161,14 @@ export interface LinkedinPublisherOptions {
   author: string
   now?: () => number
   sleep?: SleepLike
+  /** Ends the wait for a video when the run stops, so no status read outlives it. */
+  signal?: AbortSignal
 }
 
-/** How long a video may take after its finalize: about 10 s live (FIND-3004), so two minutes leaves room. */
 const VIDEO_WAIT_MS = 5000
-const VIDEO_READS = 24
+/** How long a video may take after its finalize: about 10 s live (FIND-3004), so two minutes leaves room. */
+const VIDEO_WAIT_TOTAL_MS = 120_000
+const VIDEO_READS = VIDEO_WAIT_TOTAL_MS / VIDEO_WAIT_MS + 1
 
 /**
  * Share on LinkedIn as cli-core's write-only channel: a post goes out on create, is deleted for good, and is never
@@ -177,6 +180,7 @@ export const linkedinPublisher = ({
   author,
   now = Date.now,
   sleep = realSleep,
+  signal,
 }: LinkedinPublisherOptions): ContentPublisher => {
   const post = async (path: string, body: unknown, what: string) => {
     const response = await fetch(`${API}${path}`, {
@@ -215,11 +219,16 @@ export const linkedinPublisher = ({
   // earlier may be refused, and a second try uploads the whole video again, so the status is read first.
   const waitForVideo = async (video: string): Promise<void> => {
     for (let read = 1; ; read += 1) {
-      const response = await fetch(`${API}/rest/videos/${encodeURIComponent(video)}`, { headers: headersFor(token()) })
+      signal?.throwIfAborted()
+      const response = await fetch(`${API}/rest/videos/${encodeURIComponent(video)}`, {
+        headers: headersFor(token()),
+        ...(signal ? { signal } : {}),
+      })
       // A token that may not read it: the post goes out as before, and LinkedIn's own refusal still applies.
       if (response.status === 403) return
       if (!response.ok) throw await postingFailure(response, "the video's status")
       const { status } = recordOf(await readJson(response))
+      if (typeof status !== "string") throw unreadable("the video's status")
       if (status === "AVAILABLE") return
       if (status === "PROCESSING_FAILED")
         throw new CliError("validation_error", "LinkedIn could not process the video; nothing was posted", {
@@ -229,11 +238,11 @@ export const linkedinPublisher = ({
       if (read >= VIDEO_READS)
         throw new CliError(
           "provider_error",
-          `LinkedIn was still processing the video after ${(VIDEO_READS * VIDEO_WAIT_MS) / 1000} s; nothing was ` +
-            "posted. Running the command again uploads the video again",
+          "LinkedIn was still processing the video after two minutes; nothing was posted. Running the command " +
+            "again uploads the video again",
           { reason: "posts.video-processing", sent: false, retryable: true },
         )
-      await sleep(VIDEO_WAIT_MS)
+      await sleep(VIDEO_WAIT_MS, signal)
     }
   }
 

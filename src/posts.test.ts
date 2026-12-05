@@ -169,6 +169,7 @@ it("a video post's ugcPost id, as LinkedIn answered it live, is listed, shown an
   expect((await runCli(words, { keyring, service })).json()).toMatchObject({ item: { deleted: true } })
   expect(service.posts.size).toBe(0)
   expect((await runCli(words, { keyring, service })).json()).toMatchObject({ error: { code: "not_found" } })
+  expect(service.calls.filter((call) => call.method === "DELETE")).toHaveLength(1)
 })
 
 it("a refusal below the commands gets its flag and its command here: --title, session start", async () => {

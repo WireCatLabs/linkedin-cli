@@ -176,8 +176,9 @@ lnkd personal-post posts delete urn:li:share:7001 --allow-delete
   them.
 - LinkedIn allows 150 posting requests a day per member. A text post is one request, a photo post three, a video post
   three and one more for every 4 MB. A video post also reads the video's status every 5 seconds until LinkedIn has
-  processed it, which took about 10 seconds in our test. It waits at most two minutes and posts nothing if the video
-  is not ready by then.
+  processed it, which took about 10 seconds in our test. Each read may count as one more request. It waits at most
+  two minutes and posts nothing if the video is not ready by then. Give a large video a `--timeout` long enough for
+  the upload and that wait.
 - LinkedIn does not let this token read posts back. `posts list` and `posts show` read the copy on this computer,
   which keeps the whole text of each post you made with `lnkd`.
 - When the answer to a post is lost, `lnkd` does not send it again. Look at your feed before you try again.

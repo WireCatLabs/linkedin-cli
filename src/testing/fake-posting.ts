@@ -35,6 +35,7 @@ export interface FakePostingOptions {
   videoNotReady?: boolean
   videoProcessing?: number
   videoFails?: boolean
+  videoStatusDenied?: boolean
 }
 
 export const fakePosting = ({
@@ -43,6 +44,7 @@ export const fakePosting = ({
   videoNotReady,
   videoProcessing = 0,
   videoFails,
+  videoStatusDenied,
 }: FakePostingOptions) => {
   /** The posts out on the fake LinkedIn now, by URN, as their bodies were sent. */
   const posts = new Map<string, Record<string, unknown>>()
@@ -163,6 +165,7 @@ export const fakePosting = ({
     }
     // Live, a w_member_social token reads a video's status, AVAILABLE about 10 s after the finalize (FIND-3004).
     if (method === "GET" && path.startsWith("/rest/videos/")) {
+      if (videoStatusDenied) return ACCESS_DENIED(path)
       const urn = decodeURIComponent(path.slice("/rest/videos/".length))
       const video = videos.get(urn)
       if (!video) return error(404, "NOT_FOUND", "Video not found")

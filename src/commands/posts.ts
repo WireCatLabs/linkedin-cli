@@ -58,6 +58,7 @@ const inWords = (publisher: ContentPublisher, profile: string): ContentPublisher
     provider: publisher.provider,
     ...(check
       ? {
+          // check is synchronous: cli-core calls it before asking, so it throws rather than rejects.
           check: (draft: ContentDraft) => {
             try {
               check(draft)
@@ -95,6 +96,9 @@ const open = async (command: Command, { readOnly }: { readOnly: boolean }): Prom
     publishes: (invoked) => {
       const { poster, token, variable } = signInOf(invoked)
       if (!poster) throw notPosting(profile, variable)
+      // The runner closes what it tracks on a timeout or a signal: that ends the wait for a video too.
+      const stop = new AbortController()
+      track({ close: async () => stop.abort() })
       return {
         publisher: inWords(
           linkedinPublisher({
@@ -105,6 +109,7 @@ const open = async (command: Command, { readOnly }: { readOnly: boolean }): Prom
             token: () => token,
             author: poster.author,
             ...(environment.sleep ? { sleep: environment.sleep } : {}),
+            signal: stop.signal,
           }),
           profile,
         ),
