@@ -42,8 +42,7 @@ While a sync round runs, LinkedIn's raw snapshot pages wait in the state folder,
 `checkpoints/personal/sync-pages/`, one file per page, readable by you only. The round's position is beside them in
 `checkpoints/personal/sync.json`. When the round's last page is in, the pages become records in the store and the
 folder is removed. `account remove` deletes the whole `checkpoints/personal` folder, with `--delete-data` and with
-`--keep-data`, so no raw page stays behind. A round of another LinkedIn member is dropped at the next sync, and pages
-that an earlier version of `lnkd` kept in the store are deleted at the member's next sync.
+`--keep-data`, so no raw page stays behind. A round of another LinkedIn member is dropped at the next sync.
 
 `LNKD_TOKEN` is for CI only. When it is set, it wins over the keyring and the file, and it serves every profile.
 `session end` does not clear it: unset the variable yourself, and remove the app on LinkedIn.

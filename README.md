@@ -276,8 +276,8 @@ More: [troubleshooting](https://github.com/WireCatLabs/linkedin-cli/blob/main/do
 pnpm install && pnpm test
 ```
 
-Started from [cli-template](https://github.com/WireCatLabs/cli-template). Tests run against a strict fake of
-LinkedIn's three reads, never LinkedIn itself. The design is in
+Started from [cli-template](https://github.com/WireCatLabs/cli-template). Tests run against strict fakes of
+LinkedIn's three reads and of its posting calls, never LinkedIn itself. The design is in
 [docs/dev/DESIGN.md](https://github.com/WireCatLabs/linkedin-cli/blob/main/docs/dev/DESIGN.md), and the working rules
 are in [AGENTS.md](https://github.com/WireCatLabs/linkedin-cli/blob/main/AGENTS.md). Published as
 [@wirecat/linkedin-cli](https://www.npmjs.com/package/@wirecat/linkedin-cli).
