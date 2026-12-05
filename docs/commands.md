@@ -442,6 +442,28 @@ lnkd posts show <post>
 
 **Example:** `lnkd work posts show 10`
 
+### `lnkd posts search`
+
+find posts in the copy by the words of their title and text, and by meaning once wcat sync built their vectors
+
+```sh
+lnkd posts search <words> [options]
+```
+
+| Argument | | What it is |
+|---|---|---|
+| `words` | required | every word must match, or any with OR; "a phrase", -word to leave posts out; three letters start words; a question finds what holds some of its words. |
+
+| Option | What it does |
+|---|---|
+| `--exact` | words as written: no other forms, no nearest spellings, no meaning. |
+| `--limit <n>` | rows per page, 1–500. Default: `50`. |
+| `--page <n>` | which page, starting at 1. Default: `1`. |
+
+**Returns:** content hit — kind, external_id, deleted; every field: lnkd commands info posts search
+
+**Example:** `lnkd work posts search 'pricing -draft'`, `lnkd work posts search "how do we price the team plan?"`
+
 ### `lnkd posts create`
 
 publish a new post now: the channel keeps no draft and cannot be read back

@@ -332,6 +332,26 @@ it("posts create carries a link, a photo with its alt text, or a video, and post
   expect(page.json().items).toHaveLength(1)
 })
 
+it("posts search finds the copy's posts by their words, and says that meaning waits for wcat sync", async () => {
+  const keyring = bothProfiles()
+  const service = fakeLinkedIn()
+  const post = (text: string) => [POSTER, "posts", "create", "--text", text, "--visibility", "public", "--yes"]
+  for (const text of ["Hiring a gardener for the spring", "Gardens of Valencia in spring", "Quarterly numbers"])
+    expect((await runCli(post(text), { keyring, service })).code).toBe(0)
+  const search = async (...more: string[]) => {
+    const answer = await runCli([POSTER, "posts", "search", ...more, "--json"], { keyring })
+    return answer.json() as { items: { external_id: string; found_by: string[] }[]; missing?: unknown }
+  }
+  const ids = ({ items }: { items: { external_id: string }[] }) => items.map((item) => item.external_id).sort()
+  const found = await search("spring")
+  expect(ids(found)).toEqual(["urn:li:share:7001", "urn:li:share:7002"])
+  expect(found.items[0]?.found_by).toEqual(["words"])
+  expect(JSON.stringify(found.missing)).toContain("wcat sync")
+  expect(ids(await search("gardener", "--exact"))).toEqual(["urn:li:share:7001"])
+  const page = await runCli([POSTER, "posts", "search", "spring", "--limit", "1", "--page", "2", "--json"], { keyring })
+  expect(page.json().items).toHaveLength(1)
+})
+
 it("LinkedIn posts now or not at all: --at-time, update, publish and unpublish are refused before any request", async () => {
   const keyring = bothProfiles()
   const service = fakeLinkedIn()
