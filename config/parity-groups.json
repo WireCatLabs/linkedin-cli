@@ -7,7 +7,7 @@
   },
   {
     "name": "shared-roots",
-    "members": ["lnkd", "tg", "max", "drive", "zm", "wa", "wordpress", "linear"],
+    "members": ["lnkd", "tg", "max", "drive", "zm", "wa", "wordpress"],
     "covers": ["commands", "doctor", "skill", "mcp", "upgrade"],
     "differences": []
   }
