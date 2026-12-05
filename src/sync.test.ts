@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { type KeyringStore, memoryKeyring } from "@wirecat/cli-base"
 import { openStore } from "@wirecat/cli-core"
 import { neverAnswers } from "@wirecat/cli-core/testing"
 import { expect, it } from "vitest"
+import { stagedPages } from "./staged-pages.js"
 import { checkpointFor } from "./sync.js"
 import { FAKE_MEMBER, FAKE_TOKEN, fakeLinkedIn, SNAPSHOT, type SnapshotPage } from "./testing/fake-linkedin.js"
 import { runCli } from "./testing/harness.js"
@@ -40,6 +41,27 @@ const storedRecords = (env: NodeJS.ProcessEnv) =>
   )
 
 const checkpointOf = (profile: Profile) => checkpointFor({ ...process.env, ...profile.env }, "personal")
+const stagedOf = (profile: Profile) => stagedPages(checkpointOf(profile)).folder
+
+/** One INBOX message per page, a day apart, so a page is told apart by its row. */
+const inboxPage = (body: string, day: number): SnapshotPage => ({
+  domain: "INBOX",
+  rows: [
+    {
+      "CONVERSATION ID": "2-fake-conversation-1",
+      "CONVERSATION TITLE": "",
+      FROM: "Anna Testova",
+      "SENDER PROFILE URL": "https://www.linkedin.com/in/acme-test-person-1",
+      TO: "Test Owner",
+      "RECIPIENT PROFILE URLS": "https://www.linkedin.com/in/acme-test-owner",
+      DATE: `2026-01-0${day + 1} 10:00:00 UTC`,
+      SUBJECT: "",
+      CONTENT: body,
+      FOLDER: "INBOX",
+      ATTACHMENTS: "",
+    },
+  ],
+})
 
 const sync = (profile: Profile, service = fakeLinkedIn(), ...flags: string[]) =>
   runCli(["personal", "sync", ...flags, "--json"], { ...profile, service })
@@ -66,8 +88,12 @@ it("sync reads each page once up to LinkedIn's No data found, and imports the ro
   expect(ran.json().meta).not.toHaveProperty("complete", false)
   expect(item(ran)).toMatchObject({
     state: "complete",
+    provider: "linkedin",
+    complete: true,
+    stopped: null,
+    restarted: false,
     progress: { done: SNAPSHOT.length, total: SNAPSHOT.length, requests: SNAPSHOT.length + 1 },
-    round: null,
+    round_started_at: null,
     synced: {
       pages: SNAPSHOT.length,
       domains: { login: 1, SKILLS: 1, PROFILE: 1, INVITATIONS: 1, INBOX: 5, ENDORSEMENTS: 2, CONNECTIONS: 2 },
@@ -137,7 +163,8 @@ it("a run its budget stops answers partial with the same command next, and the r
   const second = fakeLinkedIn()
   const resumed = await sync(profile, second)
   expect(resumed.code, resumed.err).toBe(0)
-  expect(starts(second)).toEqual([...SNAPSHOT.keys(), SNAPSHOT.length].slice(4))
+  // Page 3 again first: the check that LinkedIn's pages did not move since the last run.
+  expect(starts(second)).toEqual([...SNAPSHOT.keys(), SNAPSHOT.length].slice(3))
   expect(item(resumed)).toMatchObject({ state: "complete", synced: { pages: SNAPSHOT.length } })
   const whole = await signedInProfile()
   const once = item(await sync(whole))
@@ -152,7 +179,7 @@ it("a paging.total that changes during the round keeps the pages read, but the r
   const grown = fakeLinkedIn({ total: SNAPSHOT.length + 5 })
   const ran = await sync(profile, grown)
   expect(ran.code, ran.err).toBe(0)
-  expect(starts(grown)).toEqual([...SNAPSHOT.keys(), SNAPSHOT.length].slice(3))
+  expect(starts(grown)).toEqual([...SNAPSHOT.keys(), SNAPSHOT.length].slice(2))
   expect(ran.json()).toMatchObject({
     item: { state: "complete", synced: { pages: SNAPSHOT.length } },
     meta: { complete: false, issues: [{ reason: "snapshot.unsteady", source: "/paging/total" }] },
@@ -162,30 +189,109 @@ it("a paging.total that changes during the round keeps the pages read, but the r
   })
 })
 
-it("a rerun against a store that lost the round's pages starts the round over", async () => {
+it("a rerun whose staged pages are gone starts the round over", async () => {
   const profile = await signedInProfile()
   expect((await sync(profile, fakeLinkedIn(), "--max-pages", "3")).code).toBe(0)
-  const moved = {
-    ...profile,
-    env: { ...profile.env, MESSAGING_STORE: join(mkdtempSync(join(tmpdir(), "lnkd-")), "w.db") },
-  }
+  rmSync(join(stagedOf(profile), "1.json"))
   const service = fakeLinkedIn()
-  expect((await sync(moved, service)).code).toBe(0)
+  expect((await sync(profile, service)).code).toBe(0)
   expect(starts(service)[0]).toBe(0)
 })
 
-it("a round whose checkpoint was lost still removes every page it staged once a later round finishes", async () => {
+it("a round whose checkpoint was lost leaves no staged page behind", async () => {
   const profile = await signedInProfile()
   expect((await sync(profile, fakeLinkedIn(), "--max-pages", "6")).code).toBe(0)
   rmSync(checkpointOf(profile))
-  expect((await sync(profile, fakeLinkedIn({ pages: SNAPSHOT.slice(0, 3) }))).code).toBe(0)
-  const left = await withStore(profile.env, async (store) => {
-    const key = { provider: "linkedin", account: FAKE_MEMBER }
-    const names = ["snapshot-pages", ...[...SNAPSHOT.keys()].map((start) => `snapshot-page:${start}`)]
-    const found = await Promise.all(names.map(async (name) => ((await store.sync.syncState(key, name)) ? name : "")))
-    return found.filter(Boolean)
+  const service = fakeLinkedIn()
+  expect((await sync(profile, service, "--max-pages", "1")).code).toBe(0)
+  expect(starts(service)).toEqual([0])
+  expect(readdirSync(stagedOf(profile))).toEqual(["0.json"])
+})
+
+it("staged pages are private: the folder 0700, each page 0600, and none in the shared store", async () => {
+  const profile = await signedInProfile()
+  expect((await sync(profile, fakeLinkedIn(), "--max-pages", "2")).code).toBe(0)
+  expect(statSync(stagedOf(profile)).mode & 0o777).toBe(0o700)
+  for (const page of readdirSync(stagedOf(profile)))
+    expect(statSync(join(stagedOf(profile), page)).mode & 0o777).toBe(0o600)
+  const key = { provider: "linkedin", account: FAKE_MEMBER }
+  expect(await withStore(profile.env, (store) => store.sync.syncState(key, "snapshot-page:0"))).toBeUndefined()
+})
+
+it("pages an earlier version staged in the shared store are deleted at the next sync", async () => {
+  const profile = await signedInProfile()
+  expect((await sync(profile, fakeLinkedIn(), "--max-pages", "1")).code).toBe(0)
+  const key = { provider: "linkedin", account: FAKE_MEMBER }
+  const legacy = ["snapshot-pages", "snapshot-page:0", "snapshot-page:1", "snapshot-page:2"]
+  await withStore(profile.env, async (store) => {
+    await store.sync.setSyncState(key, "snapshot-pages", "3")
+    for (const name of legacy.slice(1)) await store.sync.setSyncState(key, name, '[{"snapshotDomain":"INBOX"}]')
   })
+  expect((await sync(profile, fakeLinkedIn(), "--max-pages", "1")).code).toBe(0)
+  const left = await withStore(profile.env, async (store) =>
+    (await Promise.all(legacy.map(async (name) => ((await store.sync.syncState(key, name)) ? name : "")))).filter(
+      Boolean,
+    ),
+  )
   expect(left).toEqual([])
+})
+
+it("a round resumed after LinkedIn rebuilt its snapshot starts over in the same run and says so", async () => {
+  const profile = await signedInProfile()
+  const a = inboxPage("A", 2)
+  const b = inboxPage("B", 1)
+  const c = inboxPage("C", 0)
+  const n = inboxPage("N", 3)
+  expect((await sync(profile, fakeLinkedIn({ pages: [a, b, c] }), "--max-pages", "1")).code).toBe(0)
+  // Next day N arrived, newest first: every row moved one page on, so page 0 no longer holds A.
+  const shifted = fakeLinkedIn({ pages: [n, a, b, c] })
+  const ran = await sync(profile, shifted)
+  expect(ran.code, ran.err).toBe(0)
+  expect(starts(shifted)).toEqual([0, 0, 1, 2, 3, 4])
+  expect(item(ran)).toMatchObject({ state: "complete", complete: true, restarted: true })
+  const bodies = (await storedRecords(profile.env))
+    .filter(({ type }) => type === "message")
+    .map(({ fields }) => fields.body)
+    .sort()
+  expect(bodies).toEqual(["A", "B", "C", "N"])
+})
+
+it("a resumed run of one page still moves on: the check rides on that page's budget", async () => {
+  const profile = await signedInProfile()
+  expect((await sync(profile, fakeLinkedIn(), "--max-pages", "2")).code).toBe(0)
+  const service = fakeLinkedIn()
+  const ran = await sync(profile, service, "--max-pages", "1")
+  expect(starts(service)).toEqual([1, 2])
+  expect(ran.json()).toMatchObject({
+    item: { state: "partial", restarted: false, progress: { done: 3, requests: 2 } },
+    next: [{ command: "sync", args: { max_pages: 1 } }],
+  })
+})
+
+it("a profile signed in again as another member drops the first member's staged pages", async () => {
+  const profile = await signedInProfile()
+  const other = "urn:li:person:oThErMeMbEr"
+  expect(
+    (
+      await sync(
+        profile,
+        fakeLinkedIn({ pages: [inboxPage("secret of A", 0), SNAPSHOT[0] as SnapshotPage] }),
+        "--max-pages",
+        "1",
+      )
+    ).code,
+  ).toBe(0)
+  const again = await runCli(["personal", "session", "start", "--json"], {
+    ...profile,
+    service: fakeLinkedIn({ member: other }),
+    stdin: FAKE_TOKEN,
+  })
+  expect(again.code, again.err).toBe(0)
+  expect(await status(profile)).toMatchObject({ item: { account: other, done: 0 } })
+  const ran = await sync(profile, fakeLinkedIn({ member: other }), "--max-pages", "1")
+  expect(ran.code, ran.err).toBe(0)
+  const staged = readdirSync(stagedOf(profile)).map((page) => readFileSync(join(stagedOf(profile), page), "utf8"))
+  expect(staged.join()).not.toContain("secret of A")
 })
 
 it("--rescan drops a round in progress and starts from the first page", async () => {
@@ -236,7 +342,7 @@ it("a 404 without LinkedIn's No data found fails the run and keeps the pages rea
   expect(await status(profile)).toMatchObject({ item: { state: "partial", done: 2 } })
   const service = fakeLinkedIn()
   expect((await sync(profile, service)).code).toBe(0)
-  expect(starts(service)[0]).toBe(2)
+  expect(starts(service).slice(0, 2)).toEqual([1, 2])
 })
 
 it("a snapshot that never ends stops at the page bound as incomplete", async () => {
@@ -251,11 +357,7 @@ it("a snapshot that never ends stops at the page bound as incomplete", async () 
   expect(Math.max(...starts(first), ...starts(second))).toBe(400)
   expect(await storedRecords(profile.env)).toEqual([])
   expect(existsSync(checkpointOf(profile))).toBe(false)
-  const left = await withStore(profile.env, async (store) => {
-    const key = { provider: "linkedin", account: FAKE_MEMBER }
-    return (await store.sync.syncState(key, "snapshot-page:0")) ?? (await store.sync.syncState(key, "snapshot-pages"))
-  })
-  expect(left).toBeUndefined()
+  expect(existsSync(stagedOf(profile))).toBe(false)
 })
 
 it("a snapshot of pages with no rows is refused as empty and never marked as a sync", async () => {
@@ -334,22 +436,20 @@ it("status reads a damaged checkpoint or saved round as none, never failing", as
   expect((await sync(profile)).code).toBe(0)
 })
 
-it("account remove --delete-data deletes the round's checkpoint and the profile's copy in the store", async () => {
+it("account remove --delete-data deletes the round's checkpoint, its staged pages and the profile's copy", async () => {
   const profile = await signedInProfile()
   expect((await sync(profile)).code).toBe(0)
   expect((await sync(profile, fakeLinkedIn(), "--max-pages", "2")).code).toBe(0)
   expect(existsSync(checkpointOf(profile))).toBe(true)
+  expect(existsSync(stagedOf(profile))).toBe(true)
   const removed = await runCli(["personal", "account", "remove", "--delete-data", "--yes", "--json"], profile)
   expect(removed.code, removed.err).toBe(0)
   expect(existsSync(checkpointOf(profile))).toBe(false)
+  expect(existsSync(stagedOf(profile))).toBe(false)
   expect(await status(profile)).toMatchObject({ item: { account: null, last_sync: null } })
   expect(await storedRecords(profile.env)).toEqual([])
   const key = { provider: "linkedin", account: FAKE_MEMBER }
-  const held = await withStore(profile.env, async (store) => [
-    await store.sync.syncState(key, "snapshot-page:0"),
-    await store.sync.syncState(key, "snapshot"),
-  ])
-  expect(held).toEqual([undefined, undefined])
+  expect(await withStore(profile.env, (store) => store.sync.syncState(key, "snapshot"))).toBeUndefined()
 })
 
 it("a run its deadline stops answers partial with the same timeout next", async () => {
@@ -373,9 +473,11 @@ it("account remove --dry-run changes nothing; --keep-data forgets the round but 
   expect(dry.code, dry.err).toBe(0)
   expect(existsSync(checkpointOf(profile))).toBe(true)
   expect(await storedRecords(profile.env)).toEqual(records)
+  expect(existsSync(stagedOf(profile))).toBe(true)
   const kept = await runCli(["personal", "account", "remove", "--keep-data", "--yes", "--json"], profile)
   expect(kept.code, kept.err).toBe(0)
   expect(existsSync(checkpointOf(profile))).toBe(false)
+  expect(existsSync(stagedOf(profile))).toBe(false)
   expect(await storedRecords(profile.env)).toEqual(records)
 })
 

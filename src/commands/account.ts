@@ -9,20 +9,22 @@ import {
 import { Command } from "commander"
 import { configuration } from "../config.js"
 import { IDENTITY } from "../identity.js"
+import { REVOKE_PAGE } from "../linkedin/http.js"
 import { PROVIDER } from "../provider.js"
-import { checkpointFor } from "../sync.js"
 
+// cli-core removes the profile's checkpoint folder in both modes, and with it a round's staged pages (staged-pages.ts).
 const removal: AccountRemoval = {
-  // LinkedIn's tokens are revoked only in the member's own LinkedIn settings, so nothing is revoked here.
+  // LinkedIn has no revoke call for this token; the member removes the app at REVOKE_PAGE, so nothing is revoked here.
   signOut: async (profile, { env, keyring }) => {
     const gone = new ProfileTokenStore({ app: IDENTITY, env, ...(keyring ? { keyring } : {}) }).remove(profile)
     return { revoked: null, removed: gone.length ? [`the LinkedIn token of ${profile}`] : [] }
   },
-  // The round's position only; its pages are in the store, which --delete-data empties.
-  stateFiles: (profile, { env }) => [checkpointFor(env, profile)],
 }
 
-/** `account remove --delete-data` is how a member's synced copy is deleted, as LinkedIn's terms ask on request. */
+/**
+ * `account remove --delete-data` is how a member's synced copy is deleted, as LinkedIn's terms ask on request. The
+ * token stays valid at LinkedIn until the member removes the app at {@link REVOKE_PAGE}.
+ */
 export const accountCommand = (): Command =>
   annotate(new Command("account"), { effects: LOCAL_READ })
     .description("this profile on this computer")

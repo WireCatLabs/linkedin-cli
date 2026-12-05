@@ -1,5 +1,6 @@
 import { CliError, isCliError, resolvePaths } from "@wirecat/cli-base"
 import {
+  type AccountKey,
   type BudgetStop,
   checkpointPath,
   clearCheckpoint,
@@ -17,13 +18,16 @@ import {
 import * as v from "valibot"
 import { IDENTITY } from "./identity.js"
 import { tokenExpired } from "./linkedin/http.js"
+import { memberOf } from "./linkedin/member.js"
 import { isPage, readPage } from "./linkedin/snapshot.js"
 import { PROVIDER } from "./provider.js"
+import { stagedPages } from "./staged-pages.js"
 
 /** The last round whose every page reached the store: what `status` reports as the last sync. */
-export const LAST_ROUND = "snapshot"
-const STAGED = (start: number) => `snapshot-page:${start}`
-const STAGED_COUNT = "snapshot-pages"
+const LAST_ROUND = "snapshot"
+// Where versions before 0.1 staged pages, in wirecat.db; the count was written before each page, so it bounds them.
+const LEGACY_COUNT = "snapshot-pages"
+const LEGACY_PAGE = (start: number) => `snapshot-page:${start}`
 // LinkedIn's end is its "No data found" answer, and `paging.total` may count fewer pages than there are (see readPage);
 // the owner's snapshot had 46. A bound keeps a snapshot that never ends from reading forever.
 const MAX_PAGES = 400
@@ -32,10 +36,12 @@ const EMPTY =
   "LinkedIn answered no snapshot page at all, which is not a member's whole copy; nothing was changed. Try again later"
 const NO_ROWS = "LinkedIn's snapshot has pages but no rows, which is not a member's whole copy; nothing was changed"
 const INCOMPLETE =
-  "LinkedIn's snapshot lost pages this sync had stored, so the copy is not whole; nothing was changed and the next " +
+  "the pages this sync had stored for the round are gone, so the copy is not whole; nothing was changed and the next " +
   "run starts the round over"
 /** Why a round imported in full still cannot count as LinkedIn's whole copy. */
 export const UNSTEADY = "LinkedIn's page count changed during the round or did not match where the pages ended"
+/** Why a run that read no page gives no step to repeat it. */
+export const NO_PROGRESS = "the run ended before it could read a page; give sync more time with --timeout"
 const ENDLESS =
   `LinkedIn's snapshot went on past ${MAX_PAGES} pages without its end, so the copy is not whole; nothing was ` +
   "changed and the next run starts the round over"
@@ -44,13 +50,14 @@ const BLANK_PAGE =
   "changed and the next run starts the round over"
 
 /**
- * Where a round stands: the next page to read, the `total` its first page announced, when that page was read, and
- * whether a later page announced another `total`.
+ * Where a round stands: the member it reads, the next page to read, the `total` its first page announced, when that
+ * page was read, and whether a later page announced another `total`.
  */
 const CURSOR = v.strictObject({
-  start: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  account: v.string(),
+  start: v.pipe(v.number(), v.integer(), v.minValue(1)),
   total: v.pipe(v.number(), v.integer(), v.minValue(1)),
-  round: v.string(),
+  started_at: v.string(),
   unsteady: v.optional(v.literal(true)),
 })
 type Cursor = v.InferOutput<typeof CURSOR>
@@ -58,15 +65,17 @@ type Cursor = v.InferOutput<typeof CURSOR>
 /** The round's length for progress, or none once the pages outrun what LinkedIn announced (WC-LIFE-14). */
 export const lengthOf = ({ start, total }: Cursor) => (start <= total ? total : undefined)
 
-const SYNCED = v.object({
+const count = v.pipe(v.number(), v.integer(), v.minValue(0))
+/** The last round that reached the store, as `status` and `sync` answer it. */
+export const SYNCED = v.object({
   at: v.string(),
-  round: v.optional(v.string()),
-  pages: v.number(),
-  domains: v.record(v.string(), v.number()),
+  round_started_at: v.optional(v.string()),
+  pages: count,
+  domains: v.record(v.string(), count),
   /** Imported, but its paging was unsteady, so no sweep may take it for LinkedIn's whole copy. */
   unsteady: v.optional(v.literal(true)),
 })
-export type Synced = v.InferOutput<typeof SYNCED>
+type Synced = v.InferOutput<typeof SYNCED>
 
 /** A saved value that no longer parses is as if it were never saved: it costs a round, never a failed command. */
 const parsed = <T extends v.GenericSchema>(schema: T, text: string | undefined): v.InferOutput<T> | undefined => {
@@ -79,38 +88,61 @@ const parsed = <T extends v.GenericSchema>(schema: T, text: string | undefined):
   }
 }
 
-export const lastRoundOf = async (store: MessageStore, account: string): Promise<Synced | undefined> =>
-  parsed(SYNCED, (await store.sync.syncState({ provider: PROVIDER.name, account }, LAST_ROUND))?.value)
+type SyncState = Pick<MessageStore, "sync">
+
+const keyOf = (account: string): AccountKey => ({ provider: PROVIDER.name, account })
+
+export const lastRoundOf = async (store: SyncState, account: string): Promise<Synced | undefined> =>
+  parsed(SYNCED, (await store.sync.syncState(keyOf(account), LAST_ROUND))?.value)
 
 export const checkpointFor = (env: NodeJS.ProcessEnv, profile: string) =>
   checkpointPath(resolvePaths({ appName: IDENTITY.appName, prefix: IDENTITY.envPrefix, env }).state, profile, "sync")
 
-export const roundOf = (checkpoint: string) => {
+/** The profile's round in progress for this member; one of another member, or damaged, is none. */
+export const roundOf = (checkpoint: string, account: string) => {
   const point = readCheckpoint(checkpoint)
   const cursor = v.safeParse(CURSOR, point?.cursor)
-  return point && cursor.success ? { cursor: cursor.output, updatedAt: point.updated_at } : undefined
+  return point && cursor.success && cursor.output.account === account
+    ? { cursor: cursor.output, updatedAt: point.updated_at }
+    : undefined
+}
+
+/** Pages an earlier version staged in wirecat.db: deleted at this member's next sync. */
+const dropLegacyPages = async (store: SyncState, account: string) => {
+  const key = keyOf(account)
+  const legacy = await store.sync.syncState(key, LEGACY_COUNT)
+  if (legacy === undefined) return
+  const staged = parsed(count, legacy.value) ?? MAX_PAGES
+  for (let start = 0; start < staged; start++) await store.sync.clearSyncState(key, LEGACY_PAGE(start))
+  await store.sync.clearSyncState(key, LEGACY_COUNT)
 }
 
 export interface SyncReport {
   state: "partial" | "complete"
-  stopped?: BudgetStop
-  /** Pages of the current round in the store, of `total`; `requests` this run sent for pages. */
+  stopped: BudgetStop | null
+  /** Pages of the current round staged, of `total`; `requests` this run sent for pages. */
   progress: { done: number; total: number | null; requests: number }
   /** When the round's first page was read; `null` once the round is done. */
-  round: string | null
+  roundStartedAt: string | null
   /** The finished round, written into the store as records. */
-  synced?: Synced
-  receipt?: IngestReceipt & { export: ImportIssue[] }
-  /** A finished round that is not a whole copy in the store: rows were refused, or the paging was `unsteady`. */
+  synced: Synced | null
+  receipt: (IngestReceipt & { export: ImportIssue[] }) | null
+  /** A finished round that is a whole copy in the store: no row refused, the paging steady. */
   complete: boolean
-  unsteady?: boolean
+  unsteady: boolean
+  /** LinkedIn rebuilt its snapshot since the last run: the staged round was dropped and read again from page 0. */
+  restarted: boolean
+  /** A partial run: `continue` when the same command again goes on, `stuck` when this run read no page. */
+  next: "continue" | "stuck" | null
 }
 
 export interface SyncOptions {
   call: ServiceApiCall
-  store: MessageStore
+  store: Pick<MessageStore, "sync" | "records">
+  profile: string
+  /** The member `session start` recorded for the profile. */
   account: string
-  /** The checkpoint file (`checkpointPath`): the round's position, never its data. */
+  /** The checkpoint file (`checkpointPath`); the round's pages are staged beside it. */
   checkpoint: string
   budget: RunBudget
   rescan?: boolean
@@ -118,78 +150,102 @@ export interface SyncOptions {
 }
 
 /**
- * One run of a round over LinkedIn's whole snapshot. Each page goes into the store as it arrives and the checkpoint
- * moves after it, so a stop loses nothing and the next run reads on from there. Only when all `total` pages are in
- * does the round become records, in one import: the converter finds the owner from PROFILE and INVITATIONS beside
- * INBOX, keeps a domain that spans pages as one document and numbers identical rows across pages, none of which it can
- * do page by page. The staged pages are then removed. A round is complete only when every page was stored and the
- * import refused nothing, the mark a later sweep of what a snapshot no longer holds may trust.
+ * One run of a round over LinkedIn's whole snapshot, for the member the profile signed in as. Each page is staged as
+ * it arrives and the checkpoint moves after it, so a stop loses nothing and the next run reads on from there. Only
+ * at LinkedIn's "No data found" does the round become records, in one import: the converter finds the owner from
+ * PROFILE and INVITATIONS beside INBOX, keeps a domain that spans pages as one document and numbers identical rows
+ * across pages, none of which it can do page by page. The staged pages are then removed. A round is complete only
+ * when every page was stored and the import refused nothing, the mark a later sweep of what a snapshot no longer
+ * holds may trust.
  */
-export const syncSnapshot = async ({
+export const syncProfile = async ({
   call,
   store,
+  profile,
   account,
   checkpoint,
   budget,
   rescan = false,
   now = () => new Date(),
 }: SyncOptions): Promise<SyncReport> => {
-  const key = { provider: PROVIDER.name, account }
-  const staged = async (start: number) => (await store.sync.syncState(key, STAGED(start)))?.value
-  // Kept in the store beside the pages, so a lost checkpoint still says how many there are to remove.
-  const stagedCount = async () =>
-    parsed(v.pipe(v.number(), v.integer(), v.minValue(0)), (await store.sync.syncState(key, STAGED_COUNT))?.value) ?? 0
-  const drop = async (cursor: Cursor | undefined) => {
-    clearCheckpoint(checkpoint)
-    const count = Math.max(cursor?.total ?? 0, await stagedCount())
-    for (let start = 0; start < count; start++) await store.sync.clearSyncState(key, STAGED(start))
-    await store.sync.clearSyncState(key, STAGED_COUNT)
-  }
+  const member = await memberOf(call)
+  if (member.id !== account)
+    throw new CliError(
+      "authentication_error",
+      `this token is another LinkedIn member's than the one profile ${profile} signed in as; run ` +
+        `\`${IDENTITY.command} ${profile} session start\` again with this profile's own token`,
+      { reason: "sync.other-member" },
+    )
+  await dropLegacyPages(store, account)
 
-  let cursor = roundOf(checkpoint)?.cursor
-  if (rescan) {
-    await drop(cursor)
+  const pages = stagedPages(checkpoint)
+  const drop = () => {
+    clearCheckpoint(checkpoint)
+    pages.drop()
+  }
+  let cursor = rescan ? undefined : roundOf(checkpoint, account)?.cursor
+  // No round of this member, or one whose pages are gone: whatever is staged is not this round's.
+  if (cursor === undefined || [...Array(cursor.start).keys()].some((start) => !pages.has(start))) {
+    drop()
     cursor = undefined
   }
-  // A store replaced or an account removed since the checkpoint leaves pages the round counts on missing.
-  if (cursor)
-    for (let start = 0; start < cursor.start; start++)
-      if ((await staged(start)) === undefined) {
-        await drop(cursor)
-        cursor = undefined
-        break
-      }
 
   let requests = 0
+  let read = 0
+  let answered = cursor !== undefined
+  let restarted = false
   const stop = () => {
     const taken = budget.take()
     return taken === "deadline" && budget.first?.() ? null : taken
+  }
+  const pageAt = async (start: number) => {
+    requests++
+    try {
+      const page = await readPage(call, start)
+      answered = true
+      return page
+    } catch (error) {
+      // A page of this round already answered, so the token worked: a 401 now is the token's end.
+      if (answered && isCliError(error) && error.details.reason === "snapshot.not-enabled") throw tokenExpired()
+      throw error
+    }
+  }
+  const incomplete = (message: string) => {
+    drop()
+    return new CliError("provider_error", message, { reason: "snapshot.incomplete", retryable: true })
   }
   const partial = (stopped: BudgetStop): SyncReport => ({
     state: "partial",
     stopped,
     progress: { done: cursor?.start ?? 0, total: (cursor && lengthOf(cursor)) ?? null, requests },
-    round: cursor?.round ?? null,
+    roundStartedAt: cursor?.started_at ?? null,
+    synced: null,
+    receipt: null,
     complete: false,
+    unsteady: false,
+    restarted,
+    next: read > 0 ? "continue" : "stuck",
   })
-  const incomplete = async (message: string) => {
-    await drop(cursor)
-    return new CliError("provider_error", message, { reason: "snapshot.incomplete", retryable: true })
-  }
 
+  // A resumed round re-reads its last staged page first. New rows move LinkedIn's pages along, and a round read across
+  // that change would keep one row twice and miss another, so any difference starts the round over. The check rides
+  // on the first page's budget, so a run of one page still moves on.
+  let check = cursor !== undefined
   for (;;) {
-    const start = cursor?.start ?? 0
     const stopped = stop()
     if (stopped) return partial(stopped)
-    requests++
-    let page: Awaited<ReturnType<typeof readPage>>
-    try {
-      page = await readPage(call, start)
-    } catch (error) {
-      // A page of this round already answered, so the token worked: a 401 now is the token's end.
-      if (start > 0 && isCliError(error) && error.details.reason === "snapshot.not-enabled") throw tokenExpired()
-      throw error
+    if (check && cursor) {
+      check = false
+      const last = cursor.start - 1
+      const again = await pageAt(last)
+      if (again === undefined || JSON.stringify(again.domains) !== pages.read(last)) {
+        drop()
+        cursor = undefined
+        restarted = true
+      }
     }
+    const start = cursor?.start ?? 0
+    const page = await pageAt(start)
     if (page === undefined) {
       if (cursor === undefined)
         throw new CliError("provider_error", EMPTY, { reason: "snapshot.empty", retryable: true })
@@ -198,57 +254,60 @@ export const syncSnapshot = async ({
       if (start < cursor.total) cursor = { ...cursor, unsteady: true }
       break
     }
-    if (page.domains.length === 0) throw await incomplete(BLANK_PAGE)
-    if (start === MAX_PAGES) throw await incomplete(ENDLESS)
+    if (page.domains.length === 0) throw incomplete(BLANK_PAGE)
+    if (start === MAX_PAGES) throw incomplete(ENDLESS)
     const unsteady = cursor?.unsteady || (cursor !== undefined && page.total !== cursor.total)
-    if (start + 1 > (await stagedCount())) await store.sync.setSyncState(key, STAGED_COUNT, String(start + 1))
-    await store.sync.setSyncState(key, STAGED(start), JSON.stringify(page.domains))
+    pages.write(start, JSON.stringify(page.domains))
+    read++
     cursor = {
+      account,
       start: start + 1,
       total: cursor?.total ?? page.total,
-      round: cursor?.round ?? now().toISOString(),
+      started_at: cursor?.started_at ?? now().toISOString(),
       ...(unsteady ? { unsteady: true as const } : {}),
     }
     saveCheckpoint(checkpoint, { cursor, done: cursor.start, total: lengthOf(cursor) }, now())
   }
 
-  const pages: LinkedinSnapshotPage[] = []
+  const domains: LinkedinSnapshotPage[] = []
   for (let start = 0; start < cursor.start; start++) {
-    const domains = parsed(v.array(v.custom<LinkedinSnapshotPage>(isPage)), await staged(start))
-    if (domains === undefined) throw await incomplete(INCOMPLETE)
-    for (const domain of domains) pages.push(domain)
+    const staged = parsed(v.array(v.custom<LinkedinSnapshotPage>(isPage)), pages.read(start))
+    if (staged === undefined) throw incomplete(INCOMPLETE)
+    for (const domain of staged) domains.push(domain)
   }
-  const domains: Record<string, number> = {}
-  for (const { snapshotDomain, snapshotData } of pages)
-    domains[snapshotDomain] = (domains[snapshotDomain] ?? 0) + snapshotData.length
-  if (Object.values(domains).every((rows) => rows === 0)) {
-    await drop(cursor)
+  const rows: Record<string, number> = {}
+  for (const { snapshotDomain, snapshotData } of domains)
+    rows[snapshotDomain] = (rows[snapshotDomain] ?? 0) + snapshotData.length
+  if (Object.values(rows).every((none) => none === 0)) {
+    drop()
     throw new CliError("provider_error", NO_ROWS, { reason: "snapshot.empty", retryable: true })
   }
-  const receipt = await ingestLinkedin(store, linkedinSnapshotFiles(pages), {
+  const receipt = await ingestLinkedin(store, linkedinSnapshotFiles(domains), {
     provider: PROVIDER.name,
     account,
-    batchId: `${IDENTITY.command}-snapshot-${cursor.round}`,
+    batchId: `${IDENTITY.command}-snapshot-${cursor.started_at}`,
   })
   const unsteady = cursor.unsteady === true
   const synced: Synced = {
     at: now().toISOString(),
-    round: cursor.round,
+    round_started_at: cursor.started_at,
     pages: cursor.start,
-    domains,
+    domains: rows,
     ...(unsteady ? { unsteady } : {}),
   }
-  const complete = receipt.refused === 0 && !unsteady
-  if (receipt.refused === 0) await store.sync.setSyncState(key, LAST_ROUND, JSON.stringify(synced))
+  if (receipt.refused === 0) await store.sync.setSyncState(keyOf(account), LAST_ROUND, JSON.stringify(synced))
   const total = cursor.start
-  await drop(cursor)
+  drop()
   return {
     state: "complete",
+    stopped: null,
     progress: { done: total, total, requests },
-    round: null,
+    roundStartedAt: null,
     synced,
     receipt,
-    complete,
-    ...(unsteady ? { unsteady } : {}),
+    complete: receipt.refused === 0 && !unsteady,
+    unsteady,
+    restarted,
+    next: null,
   }
 }

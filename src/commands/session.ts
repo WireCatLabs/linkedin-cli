@@ -4,7 +4,7 @@ import { configuration } from "../config.js"
 import { contextOf } from "../context.js"
 import { IDENTITY, SERVICE } from "../identity.js"
 import { linkedinCall, serviceFetch } from "../linkedin/call.js"
-import { linkedinFailure, signInFailure } from "../linkedin/http.js"
+import { linkedinFailure, REVOKE_PAGE, signInFailure } from "../linkedin/http.js"
 import { memberOf } from "../linkedin/member.js"
 
 const GUIDE = `## Only for LinkedIn members in the EEA and Switzerland
@@ -32,17 +32,17 @@ export const sessionCommand = (): Command =>
     resolveSettings: configuration.resolveSettings,
     token: "access token",
     about:
-      "Only for LinkedIn members in the EEA and Switzerland: an access token from your own LinkedIn app with the " +
-      "Member Data Portability API (Member), scope r_dma_portability_self_serve.",
+      "an access token from your own LinkedIn app with the Member Data Portability API (Member), scope " +
+      "r_dma_portability_self_serve",
     guide: GUIDE,
-    endNote: "It leaves your LinkedIn app and its token as they are; revoke the token on LinkedIn to end it there.",
+    endNote:
+      "It leaves your LinkedIn app and its token as they are; to end the token on LinkedIn, remove your app under " +
+      `Permitted Services: ${REVOKE_PAGE}`,
     verify: async (command, token, _events, _site, mode) => {
       // `session status --check` runs the same check, where a 401 means a saved token that expired.
       const failure = mode === "start" ? signInFailure : linkedinFailure
       const call = linkedinCall({ fetch: serviceFetch(contextOf(command).environment), token: () => token, failure })
-      const member = memberOf(
-        await call("memberAuthorizations", { path: {}, query: { q: "memberAndApplication" }, headers: {}, fields: {} }),
-      )
+      const member = await memberOf(call)
       return { id: member.id, account: member }
     },
   })

@@ -1,7 +1,10 @@
+import type { ServiceApiCall } from "@wirecat/cli-core"
 import { expect, it } from "vitest"
 import { memberOf } from "./member.js"
 
-it("reads the member and the consent time from LinkedIn's sample answer", () => {
+const answering = (answer: unknown) => (async () => answer) as unknown as ServiceApiCall
+
+it("reads the member and the consent time from LinkedIn's sample answer", async () => {
   const answer = {
     elements: [
       {
@@ -14,10 +17,13 @@ it("reads the member and the consent time from LinkedIn's sample answer", () => 
       },
     ],
   }
-  expect(memberOf(answer)).toEqual({ id: "urn:li:person:123ABC", consented_at: "2023-10-27T05:01:09.085Z" })
+  expect(await memberOf(answering(answer))).toEqual({
+    id: "urn:li:person:123ABC",
+    consented_at: "2023-10-27T05:01:09.085Z",
+  })
 })
 
-it("an answer that names no member is session.no-member, whatever its shape", () => {
+it("an answer that names no member is session.no-member, whatever its shape", async () => {
   for (const answer of [null, "", {}, { elements: null }, { elements: [] }, { elements: [null] }, { elements: [{}] }])
-    expect(() => memberOf(answer)).toThrow(expect.objectContaining({ details: { reason: "session.no-member" } }))
+    await expect(memberOf(answering(answer))).rejects.toMatchObject({ details: { reason: "session.no-member" } })
 })

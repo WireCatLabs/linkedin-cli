@@ -11,6 +11,12 @@ import type { OperationId } from "./manifest.js"
 export const LINKEDIN_VERSION = "202312"
 export const LINKEDIN_HEADERS = { "linkedin-version": LINKEDIN_VERSION, "x-restli-protocol-version": "2.0.0" }
 
+/**
+ * Where a member removes an app's access to their data: Settings & Privacy, Data privacy, Permitted Services
+ * (https://www.linkedin.com/help/linkedin/answer/a519947/third-party-applications-data-use).
+ */
+export const REVOKE_PAGE = "https://www.linkedin.com/psettings/permitted-services"
+
 export const NO_DATA = "LinkedIn has no snapshot page there: the pages ended, or the domain is empty"
 
 const NEW_TOKEN =
@@ -24,12 +30,11 @@ export const tokenExpired = (status = 401) =>
     reason: "session.expired",
   })
 
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null
+
 const endOfPages = (answer: unknown) =>
-  typeof answer === "object" &&
-  answer !== null &&
-  "message" in answer &&
-  typeof answer.message === "string" &&
-  answer.message.startsWith("No data found")
+  isRecord(answer) && typeof answer.message === "string" && answer.message.startsWith("No data found")
 
 /**
  * LinkedIn's refusals that mean more than their status. 401: the token expired (no refresh token exists) or was
