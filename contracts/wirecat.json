@@ -276,6 +276,19 @@
     {
       "path": [
         "posts",
+        "search"
+      ],
+      "summary": "find posts in the copy by the words of their title and text, and by meaning…",
+      "effects": {
+        "remote": "none",
+        "local": "read"
+      },
+      "permission": "posts.search",
+      "entity": "content_hit"
+    },
+    {
+      "path": [
+        "posts",
         "create"
       ],
       "summary": "publish a new post now: the channel keeps no draft and cannot be read back",
