@@ -55,7 +55,9 @@ Notable changes to `@wirecat/linkedin-cli`. One section per version, newest firs
   again. A photo or video goes only to `www.linkedin.com`: an upload address on any other host is refused before a
   byte or the token leaves.
 - `lnkd <profile> posts delete <post> --allow-delete` deletes a post for good. `posts list` and `posts show` read
-  the posts this profile made, with their whole text, from the local copy.
+  the posts this profile made, with their whole text, from the local copy. `posts search` finds them by the words
+  of their title and text, and by meaning once `wcat sync` built their vectors. `--exact` matches the words as
+  written, and each hit says how it was found (`found_by`).
 - Posting is a second profile with a token of a second LinkedIn app (Share on LinkedIn and OpenID Connect).
   `session start` tells the two tokens apart and keeps the posting token's author as the account. `sync` and `api`
   on a posting profile refuse with `session.posting-only`, `posts create` on a data portability profile with
