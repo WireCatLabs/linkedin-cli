@@ -15,6 +15,6 @@
 - `status` shows the changelog's last read and the fresh messages that wait for the snapshot.
 - Error reasons: `changes.not-enabled`, `changes.unreadable`, `changes.stuck`, `changes.failed`, `snapshot.no-owner`.
 
-### Changed
+### Changed — may break callers
 
 - A new snapshot round starts at most once a day; a round in progress still goes on, and `--rescan` starts one now.
