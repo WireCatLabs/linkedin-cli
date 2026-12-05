@@ -70,7 +70,8 @@ it("a link post sends the card's title, and a link without one is refused before
   const post = await publisher.publish({ body: "Read this", visibility: "connections", link }, operation)
   expect(service.posts.get(post.externalId)?.content).toEqual({ article: { source: link.url, title: link.title } })
   const refused = await failure(async () => publisher.check?.({ link: { url: link.url }, visibility: "connections" }))
-  expect(refused).toMatchObject({ details: { param: "--title" } })
+  expect(refused).toMatchObject({ details: { option: "title" } })
+  expect((refused as Error).message).not.toContain("--")
   expect(service.calls).toHaveLength(1)
 })
 
@@ -111,6 +112,60 @@ it("a video over 4 MiB goes up in parts without the token, finalized with each E
     finalizeUploadRequest: { uploadedPartIds: [0, 1, 2].map((at) => `etag-D1-${at}`), uploadToken: "" },
   })
   expect(service.refusals).toEqual([])
+})
+
+it("a video post waits until LinkedIn says AVAILABLE, is a ugcPost as live, and a second delete is already gone", async () => {
+  const service = fakeLinkedIn({ videoProcessing: 2 })
+  const waits: number[] = []
+  const publisher = linkedinPublisher({
+    fetch: service.fetch,
+    token: () => FAKE_POST_TOKEN,
+    author: FAKE_AUTHOR,
+    sleep: async (ms) => {
+      waits.push(ms)
+    },
+  })
+  const draft = {
+    body: "Demo",
+    visibility: "connections",
+    media: { kind: "video" as const, path: fileOf("v.mp4", mp4()) },
+  }
+  const ready = await publisher.prepare?.(draft, operation)
+  const reads = service.calls.filter((call) => call.method === "GET" && call.path.startsWith("/rest/videos/"))
+  expect(reads).toHaveLength(3)
+  expect(waits).toEqual([5000, 5000])
+  const post = await publisher.publish(ready ?? draft, operation)
+  expect(post.externalId).toMatch(/^urn:li:ugcPost:\d+$/)
+  await publisher.remove(post.externalId, operation)
+  await publisher.remove(post.externalId, operation)
+  const deletes = service.calls.filter((call) => call.method === "DELETE")
+  expect(deletes.map((call) => decodeURIComponent(call.path))).toEqual([
+    `/rest/posts/${post.externalId}`,
+    `/rest/posts/${post.externalId}`,
+  ])
+  expect(service.posts.size).toBe(0)
+})
+
+it("a video LinkedIn fails to process, or still processes after two minutes, posts nothing", async () => {
+  const failed = fakeLinkedIn({ videoFails: true })
+  const draft = {
+    body: "Demo",
+    visibility: "connections",
+    media: { kind: "video" as const, path: fileOf("v.mp4", mp4()) },
+  }
+  const refused = await failure(async () => publisherOver(failed).prepare?.(draft, operation))
+  expect(refused).toMatchObject({ details: { reason: "posts.video-failed", sent: false } })
+  const slow = fakeLinkedIn({ videoProcessing: 1000 })
+  const publisher = linkedinPublisher({
+    fetch: slow.fetch,
+    token: () => FAKE_POST_TOKEN,
+    author: FAKE_AUTHOR,
+    sleep: async () => {},
+  })
+  const waited = await failure(async () => publisher.prepare?.(draft, operation))
+  expect(waited).toMatchObject({ details: { reason: "posts.video-processing", sent: false } })
+  expect(slow.calls.filter((call) => call.method === "GET")).toHaveLength(24)
+  expect(failed.posts.size + slow.posts.size).toBe(0)
 })
 
 it("a post whose video LinkedIn has not finished says to try again, and nothing was posted", async () => {

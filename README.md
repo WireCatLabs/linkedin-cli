@@ -175,17 +175,19 @@ lnkd personal-post posts delete urn:li:share:7001 --allow-delete
 - `#word` becomes a hashtag on LinkedIn. Other special characters, such as brackets, `@` and `*`, show as you typed
   them.
 - LinkedIn allows 150 posting requests a day per member. A text post is one request, a photo post three, a video post
-  three and one more for every 4 MB.
+  three and one more for every 4 MB. A video post also reads the video's status every 5 seconds until LinkedIn has
+  processed it, which took about 10 seconds in our test. It waits at most two minutes and posts nothing if the video
+  is not ready by then.
 - LinkedIn does not let this token read posts back. `posts list` and `posts show` read the copy on this computer,
   which keeps the whole text of each post you made with `lnkd`.
 - When the answer to a post is lost, `lnkd` does not send it again. Look at your feed before you try again.
 - `sync` on a posting profile and `posts create` on a data portability profile refuse and say which profile to use.
 
-**Tried on a real account:** a text post, its delete, and a photo upload, which sends the token with the photo to
-`www.linkedin.com` as LinkedIn's answer asked. **Not tried yet:** link posts, photo posts and video posts. Video
-follows LinkedIn's
-[Videos API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api) page, which
-sends the video's parts to `www.linkedin.com` without the token.
+**Tried on a real account:** a text post and its delete, a photo upload, which sends the token with the photo to
+`www.linkedin.com` as LinkedIn's answer asked, and a video post and its delete. The video went up in parts to
+`www.linkedin.com` without the token, as LinkedIn's
+[Videos API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api) page
+describes, and was ready about 10 seconds later. **Not tried yet:** link posts and photo posts.
 
 ### Posting and LinkedIn's API terms
 

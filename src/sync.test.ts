@@ -442,6 +442,8 @@ it("sync runs in a recorded run named after it, and ends in timeout when LinkedI
     service: { fetch: neverAnswers },
   })
   expect(silent.json()).toMatchObject({ error: { code: "timeout" } })
+  const after = await runCli(["personal", "sync", "--json"], { ...profile, service: fakeLinkedIn() })
+  expect(after.code, after.err).toBe(0)
 })
 
 it("a message LinkedIn sends in a page lnkd cannot read never reaches the error or the run record", async () => {
@@ -578,6 +580,7 @@ it("a token of another member than the profile's is refused before any snapshot 
   const service = fakeLinkedIn({ member: "urn:li:person:oThErMeMbEr" })
   const refused = await sync(profile, service)
   expect(refused.json()).toMatchObject({ error: { code: "authentication_error", reason: "sync.other-member" } })
+  expect(JSON.stringify(refused.json())).toContain("run `lnkd personal session start` again")
   expect(service.calls.map(({ path }) => path)).toEqual(["/rest/memberAuthorizations"])
 })
 

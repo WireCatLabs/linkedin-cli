@@ -26,7 +26,7 @@ export const IDENTITY: AppIdentity = {
 export const DESKTOP = {
   ...IDENTITY,
   docs: "https://github.com/WireCatLabs/linkedin-cli#readme",
-  // www.linkedin.com takes image and video uploads (FIND-2997, the Videos API's samples).
+  // www.linkedin.com takes image and video uploads (live, FIND-2997 and FIND-3004).
   hosts: ["api.linkedin.com", "www.linkedin.com"],
   tagline: "Your LinkedIn messages and contacts, and your posts",
   // Desktop takes 40 characters here.

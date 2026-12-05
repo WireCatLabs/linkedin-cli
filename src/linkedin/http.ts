@@ -13,8 +13,7 @@ export const LINKEDIN_HEADERS = { "linkedin-version": LINKEDIN_VERSION, "x-restl
 
 export const NO_DATA = "LinkedIn has no snapshot page there: the pages ended, or the domain is empty"
 
-const NEW_TOKEN =
-  "make a new token in LinkedIn's OAuth Token Generator (scope r_dma_portability_self_serve) and run session start again"
+const NEW_TOKEN = "make a new token in LinkedIn's OAuth Token Generator (scope r_dma_portability_self_serve)"
 
 const SNAPSHOT: OperationId = "memberSnapshotData"
 const CHANGES: OperationId = "memberChangeLogs"
@@ -23,6 +22,7 @@ export const tokenExpired = (status = 401) =>
   new CliError("authentication_error", `LinkedIn refused the token: it expired or was revoked; ${NEW_TOKEN}`, {
     status,
     reason: "session.expired",
+    check: "session.start",
   })
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>

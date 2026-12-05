@@ -2,8 +2,11 @@ import { retrying } from "@wirecat/cli-base/http"
 import {
   addContentCommands,
   baseContext,
+  type ContentDraft,
+  type ContentPublisher,
   type ContentPublishing,
   type ContentRun,
+  type ContentWriteOptions,
   openAppStore,
   openContentStore,
   Pacer,
@@ -18,6 +21,8 @@ import { serviceFetch } from "../linkedin/call.js"
 import { linkedinPublisher } from "../linkedin/posts.js"
 import { PROVIDER } from "../provider.js"
 import { notPosting } from "../sign-in.js"
+import { tracked } from "./tracked.js"
+import { worded } from "./words.js"
 
 /**
  * Share on LinkedIn offers these two audiences (https://learn.microsoft.com/en-us/linkedin/consumer/integrations/
@@ -42,8 +47,36 @@ const accountOf = (command: Command) => {
   return { provider: PROVIDER.name, account: poster.author }
 }
 
+/** LinkedIn's refusals of a post in this CLI's words; cli-core calls the publisher, so the words go in here. */
+const inWords = (publisher: ContentPublisher, profile: string): ContentPublisher => {
+  const say = <T>(work: Promise<T>) =>
+    work.catch((error: unknown) => {
+      throw worded(error, profile)
+    })
+  const { check, prepare } = publisher
+  return {
+    provider: publisher.provider,
+    ...(check
+      ? {
+          check: (draft: ContentDraft) => {
+            try {
+              check(draft)
+            } catch (error) {
+              throw worded(error, profile)
+            }
+          },
+        }
+      : {}),
+    ...(prepare
+      ? { prepare: (draft: ContentDraft, options: ContentWriteOptions) => say(prepare(draft, options)) }
+      : {}),
+    publish: (draft, options) => say(publisher.publish(draft, options)),
+    remove: (id, options) => say(publisher.remove(id, options)),
+  }
+}
+
 const open = async (command: Command, { readOnly }: { readOnly: boolean }): Promise<ContentRun> => {
-  const { env, profile, environment } = contextOf(command)
+  const { env, profile, environment, track } = contextOf(command)
   const { store, account } = await openContentStore({
     app: IDENTITY,
     env,
@@ -54,6 +87,7 @@ const open = async (command: Command, { readOnly }: { readOnly: boolean }): Prom
       openAppStore(at, { app: IDENTITY, provider: PROVIDER, readOnly: options?.readOnly ?? false }),
     account: () => accountOf(command),
   })
+  const close = tracked(store, track)
   return {
     account,
     store,
@@ -62,20 +96,24 @@ const open = async (command: Command, { readOnly }: { readOnly: boolean }): Prom
       const { poster, token, variable } = signInOf(invoked)
       if (!poster) throw notPosting(profile, variable)
       return {
-        publisher: linkedinPublisher({
-          fetch: retrying(serviceFetch(environment), {
-            pacer: new Pacer(pacePathFor(IDENTITY, profile, env), PACE),
+        publisher: inWords(
+          linkedinPublisher({
+            fetch: retrying(serviceFetch(environment), {
+              pacer: new Pacer(pacePathFor(IDENTITY, profile, env), PACE),
+              ...(environment.sleep ? { sleep: environment.sleep } : {}),
+            }),
+            token: () => token,
+            author: poster.author,
             ...(environment.sleep ? { sleep: environment.sleep } : {}),
           }),
-          token: () => token,
-          author: poster.author,
-        }),
+          profile,
+        ),
         app: IDENTITY,
         env,
         settings: () => baseContext(invoked, configuration.resolveSettings).settings,
       }
     },
-    close: () => store.close(),
+    close,
   }
 }
 

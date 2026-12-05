@@ -66,12 +66,13 @@ export const statusCommand = (): Command =>
       "how far the sync is, in pages, and the last round that reached the store whole; reads only this computer",
     )
     .action(async function (this: Command) {
-      const { env, profile } = contextOf(this)
+      const context = contextOf(this)
+      const { env, profile } = context
       const account = recalledAccount(IDENTITY, PROVIDER.name, profile, env)?.account ?? null
       const stored =
         account === null || !existsSync(storePath(env))
           ? undefined
-          : await withStore(env, true, async (store) => {
+          : await withStore(context, true, async (store) => {
               const round = await lastRoundOf(store, account)
               const state = await changesStateOf(store, account)
               const counts = await liveCounts(store, account, round?.whole ? round.round_started_at : undefined)

@@ -148,6 +148,49 @@ it("posts delete needs --allow-delete, deletes for good, and the copy then holds
   expect(service.calls.filter((call) => call.method === "DELETE")).toHaveLength(1)
 })
 
+it("a video post's ugcPost id, as LinkedIn answered it live, is listed, shown and deleted like a share", async () => {
+  const keyring = bothProfiles()
+  const service = fakeLinkedIn()
+  const made = await runCli(
+    create("--visibility", "connections", "--video", fileOf("clip.mp4", mp4()), "--yes", "--json"),
+    {
+      keyring,
+      service,
+    },
+  )
+  const id = (made.json().item as { post: { external_id: string } }).post.external_id
+  expect(id).toMatch(/^urn:li:ugcPost:\d+$/)
+  expect((await runCli([POSTER, "posts", "list", "--json"], { keyring })).json().items).toEqual([
+    expect.objectContaining({ external_id: id }),
+  ])
+  const shown = await runCli([POSTER, "posts", "show", id, "--json"], { keyring })
+  expect(JSON.stringify(shown.json())).toContain("Version 2 is out (beta) #release")
+  const words = [POSTER, "posts", "delete", id, "--allow-delete", "--yes", "--json"]
+  expect((await runCli(words, { keyring, service })).json()).toMatchObject({ item: { deleted: true } })
+  expect(service.posts.size).toBe(0)
+  expect((await runCli(words, { keyring, service })).json()).toMatchObject({ error: { code: "not_found" } })
+})
+
+it("a refusal below the commands gets its flag and its command here: --title, session start", async () => {
+  const keyring = bothProfiles()
+  const service = fakeLinkedIn()
+  const untitled = await runCli(
+    create("--visibility", "public", "--link", "https://example.com/n", "--yes", "--json"),
+    {
+      keyring,
+      service,
+    },
+  )
+  expect(untitled.json()).toMatchObject({ error: { param: "--title" } })
+  expect((untitled.json().error as { message: string }).message).toContain("(--title)")
+  const expired = memoryKeyring({
+    [`linkedin-cli:token:${POSTER}`]: encodeSignIn("expired0token", { author: FAKE_AUTHOR }),
+  })
+  const refused = await runCli(create("--visibility", "public", "--yes", "--json"), { keyring: expired, service })
+  expect(refused.json()).toMatchObject({ error: { reason: "session.expired" } })
+  expect((refused.json().error as { message: string }).message).toContain(`run \`lnkd ${POSTER} session start\` again`)
+})
+
 it("a 5xx on create is outcome_unknown, sent once and never again", async () => {
   const service = fakeLinkedIn()
   service.failNext(503)

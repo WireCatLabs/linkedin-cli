@@ -64,6 +64,10 @@ export interface FakeOptions {
   uploadHost?: string
   /** A post that carries a video answers this, as a video LinkedIn has not finished processing may (not tried live). */
   videoNotReady?: boolean
+  /** A video's status reads PROCESSING this many times before it is AVAILABLE. */
+  videoProcessing?: number
+  /** A video's processing ends PROCESSING_FAILED instead of AVAILABLE. */
+  videoFails?: boolean
   /** The changelog's events, in any order: answered in `processedAt` order from `startTime` on, inclusive. */
   changes?: readonly ChangeEvent[]
   /** The changelog alone answers this status, as when LinkedIn throttles it or has not enabled it yet. */
@@ -351,6 +355,8 @@ export const fakeLinkedIn = (options: FakeOptions = {}) => {
     author: FAKE_AUTHOR,
     ...(options.uploadHost ? { uploadHost: options.uploadHost } : {}),
     ...(options.videoNotReady ? { videoNotReady: true } : {}),
+    ...(options.videoProcessing ? { videoProcessing: options.videoProcessing } : {}),
+    ...(options.videoFails ? { videoFails: true } : {}),
   })
   let failNext: number | undefined
   let loseNext = false

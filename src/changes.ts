@@ -22,8 +22,9 @@ const REACH = 28 * 24 * HOUR
 /** LinkedIn asks for one changelog read an hour per member. */
 export const CHANGES_EVERY = HOUR
 /**
- * How far the snapshot's DATE may be from the changelog's `capturedAt` for one message. Provisional: LinkedIn advises
- * `capturedAt` as the event's time, and the owner's probe (step C7) has yet to show how far the two lie apart.
+ * How far the snapshot's DATE may be from the changelog's `capturedAt` for one message. LinkedIn advises `capturedAt`
+ * as the event's time; in the owner's probe the six fresh messages lay 0 to 1 s from their snapshot rows (FIND-3004),
+ * so ten minutes is ample.
  */
 const TWIN_MS = 10 * 60_000
 /** A fresh message older than this before a whole round is one the twin rule failed or LinkedIn kept out. */
