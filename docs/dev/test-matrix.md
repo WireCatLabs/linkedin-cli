@@ -7,7 +7,7 @@ ran it · ⛔ not tested offline, with the reason and where it is checked instea
 Measured from the test run (`coverage/argv.jsonl`), not searched for — see
 [TESTING.md](TESTING.md) for how, and for the states and failures that cut across commands.
 
-**102 ✅ · 29 ⛔ · 0 ❌** — 49 commands, 82 options.
+**108 ✅ · 56 ⛔ · 0 ❌** — 55 commands, 109 options.
 
 | Command | Option | | Note |
 |---|---|---|---|
@@ -22,7 +22,40 @@ Measured from the test run (`coverage/argv.jsonl`), not searched for — see
 | `sync` |  | ✅ |  |
 | `sync` | `--rescan` | ✅ |  |
 | `sync` | `--max-pages` | ✅ |  |
+| `sync` | `--allow-deletions` | ✅ |  |
 | `status` |  | ✅ |  |
+| `chats list` |  | ✅ |  |
+| `chats list` | `--limit` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `chats list` | `--page` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `chats list` | `--all` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `chats show` |  | ✅ |  |
+| `messages list` |  | ✅ |  |
+| `messages list` | `--limit` | ✅ |  |
+| `messages list` | `--cursor` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `messages show` |  | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `messages context` |  | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `messages context` | `--thread` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `messages context` | `--thread-hops` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `messages context` | `--thread-messages` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `messages context` | `--thread-bytes` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `messages context` | `--thread-within` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `messages context` | `--before-n` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `messages context` | `--after-n` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` |  | ✅ |  |
+| `search messages` | `--thread` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` | `--thread-hops` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` | `--thread-messages` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` | `--thread-bytes` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` | `--thread-within` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` | `--source` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` | `--limit` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` | `--page` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` | `--newest` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` | `--exact` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` | `--context` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` | `--discover` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` | `--timezone` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
+| `search messages` | `--saved` | ⛔ | a store read of cli-core's shared messenger commands, tested in cli-core (src/cli/messenger/messenger.test.ts); src/messages.test.ts drives chats list, chats show, messages list and search messages over a synced copy, with no LinkedIn call |
 | `account remove` |  | ✅ |  |
 | `account remove` | `--keep-data` | ✅ |  |
 | `account remove` | `--delete-data` | ✅ |  |

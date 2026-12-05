@@ -209,7 +209,7 @@ lnkd messages list <chat> [query] [options]
 
 **Returns:** message — ref, id, chat_id, sender_id, sender_name, sender_is_me, timestamp, edited_at, and 34 more; every field: lnkd commands info messages list
 
-**Next usually:** `lnkd messages show <chat> [message]`, `lnkd messages context <chat> [message]`
+**Next usually:** `lnkd posts show <post>`, `lnkd messages show <chat> [message]`, `lnkd messages context <chat> [message]`
 
 **Example:** `lnkd personal messages list "Book club" --limit 20`
 
@@ -228,7 +228,7 @@ lnkd messages show <chat> [message]
 
 **Returns:** message — ref, id, chat_id, sender_id, sender_name, sender_is_me, timestamp, edited_at, and 34 more; every field: lnkd commands info messages show
 
-**Next usually:** `lnkd messages context <chat> [message]`
+**Next usually:** `lnkd posts show <post>`, `lnkd messages context <chat> [message]`, `lnkd posts update [post]`
 
 **Example:** `lnkd personal messages show "Book club" 101`
 
@@ -294,7 +294,7 @@ lnkd search messages [query] [options]
 
 **Returns:** message hit — ref, timestamp, sender_name, sender_is_me, chat_title, timestamp_local, excerpt, matched_in, and 10 more; every field: lnkd commands info search messages
 
-**Next usually:** `lnkd messages show <chat> [message]`, `lnkd messages context <chat> [message]`
+**Next usually:** `lnkd posts show <post>`, `lnkd messages show <chat> [message]`, `lnkd messages context <chat> [message]`
 
 **Example:** `lnkd personal search messages draft --limit 10`
 
