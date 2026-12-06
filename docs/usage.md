@@ -23,11 +23,16 @@ are JSON on stderr, with a code to branch on. The [command reference](commands.m
 
 `lnkd skill install` puts the tool's skill where Claude Code, Codex, Gemini CLI and OpenClaw look for it.
 `lnkd skill install --for hermes` also adds that folder to Hermes Agent's own settings, so a bare `skill install`
-leaves Hermes out. `lnkd personal mcp serve` serves the profile's commands over MCP, on stdin and stdout:
+leaves Hermes out. `lnkd personal mcp serve` serves the profile's commands over MCP, on stdin and stdout, and
+`mcp add` registers it with an agent:
 
 ```sh
-claude mcp add lnkd -- lnkd personal mcp serve
+lnkd personal mcp add claude-code --allow-writes   # or: codex
+lnkd personal mcp config                           # the entry for any other MCP client
 ```
+
+`mcp add` asks for `--allow-writes` because two tools write, `store recover run` and `store migrate`. Both repair or
+migrate the store on this computer, and neither writes to LinkedIn.
 
 The server offers every command, the ones that write included, except `posts create` and `posts delete`: only a
 person at a terminal publishes or deletes a LinkedIn post. The profile's permissions decide what runs, as

@@ -1,6 +1,6 @@
 ---
 name: linkedin-cli
-description: Read the owner's own LinkedIn data with lnkd, the WireCat CLI - messages, connections, invitations and profile through LinkedIn's official data portability API, with JSON answers. Messages are read from the local copy with `chats list`, `messages list` and `search messages` once lnkd has synced; `wcat search all` covers every source. Also drafts a post for the owner to publish. Use when a task needs the owner's LinkedIn data or a LinkedIn post.
+description: Read the owner's own LinkedIn data with lnkd - messages, connections, invitations and profile through LinkedIn's data portability API, as JSON. After `sync`, `chats`, `messages` and `search messages` read messages from the local copy, and `wcat search all` covers every source. Also drafts a post for the owner to publish. Use when a task needs the owner's LinkedIn data or a LinkedIn post.
 metadata:
   openclaw:
     requires:
@@ -17,6 +17,7 @@ lnkd reads the owner's own LinkedIn data with a token the owner made for LinkedI
 profile with a posting token publishes the owner's posts, and only the owner runs that. `sync` copies fresh messages
 from LinkedIn's changelog and LinkedIn's whole snapshot into the shared WireCat store on this computer; `chats`,
 `messages` and `search messages` read that copy on the data portability profile; `api` reads LinkedIn live.
+lnkd is in beta: command names and settings may still change.
 
 > **Read messages from the copy.** `lnkd <profile> search messages '<words>' --json` with the shared filters
 > (`from:anna`, `from:me`, `-from:me`, `chat:"Anna Example"`, `date:>=7d`), `lnkd <profile> chats list --json`,
@@ -56,6 +57,8 @@ lnkd <posting-profile> posts create --text-file /path/to/post.md --visibility co
 
 - `--visibility` is `connections` or `public`, and the owner chooses it. Add `--photo <file>` (JPG, GIF, PNG) with
   `--photo-alt <text>`, or `--video <file>` (MP4, 3 s to 30 min), or `--link <url> --title <title>`. One of them.
+- Beta: text and video posts are tried on a real account. Link and photo posts follow LinkedIn's docs only, so tell
+  the owner they are not tried yet.
 - `#word` becomes a hashtag. Other characters show as typed.
 - LinkedIn allows 150 posting requests a day per member.
 - `posts list` and `posts show` read what this profile posted from the local copy, with no LinkedIn call.
