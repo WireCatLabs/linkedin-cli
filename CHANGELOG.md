@@ -2,6 +2,13 @@
 
 Notable changes to `@wirecat/linkedin-cli`. One section per version, newest first.
 
+## 0.1.1 — 07.12.2026
+
+### Fixed
+
+- **lnkd names its own MCP port for WireCat Desktop.** The manifest (`lnkd --wcat-describe`) now gives the MCP
+  server's port, 8749. Desktop took it from the site's list of tools before, and that list no longer keeps it.
+
 ## 0.1.0 — 05.12.2026
 
 ### Added
