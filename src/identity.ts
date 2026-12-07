@@ -31,6 +31,7 @@ export const DESKTOP = {
   tagline: "Your LinkedIn messages and contacts, and your posts",
   // Desktop takes 40 characters here.
   syncs: "messages, contacts, invitations, profile",
+  mcpPort: 8749,
   signIn: {
     gives:
       "Lets your agent read your own LinkedIn data through LinkedIn's official data portability API: messages, " +
