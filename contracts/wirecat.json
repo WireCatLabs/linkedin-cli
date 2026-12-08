@@ -891,7 +891,7 @@
     "storeReset": null,
     "storage": {
       "app": "linkedin-cli",
-      "env": "LNKD"
+      "env": "WCLNKD"
     },
     "settings": null,
     "accountRemove": {
