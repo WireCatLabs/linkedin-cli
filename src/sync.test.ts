@@ -211,9 +211,12 @@ it("a round whose checkpoint was lost leaves no staged page behind", async () =>
 it("staged pages are private: the folder 0700, each page 0600, and none in the shared store", async () => {
   const profile = await signedInProfile()
   expect((await sync(profile, fakeLinkedIn(), "--max-pages", "2")).code).toBe(0)
-  expect(statSync(stagedOf(profile)).mode & 0o777).toBe(0o700)
-  for (const page of readdirSync(stagedOf(profile)))
-    expect(statSync(join(stagedOf(profile), page)).mode & 0o777).toBe(0o600)
+  // Windows has no POSIX modes: its stat reports 0o666 whatever chmod set.
+  if (process.platform !== "win32") {
+    expect(statSync(stagedOf(profile)).mode & 0o777).toBe(0o700)
+    for (const page of readdirSync(stagedOf(profile)))
+      expect(statSync(join(stagedOf(profile), page)).mode & 0o777).toBe(0o600)
+  }
   const key = { provider: "linkedin", account: FAKE_MEMBER }
   expect(await withStore(profile.env, (store) => store.sync.syncState(key, "snapshot-page:0"))).toBeUndefined()
 })
