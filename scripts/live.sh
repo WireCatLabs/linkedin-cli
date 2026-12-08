@@ -10,10 +10,10 @@ root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-export LNKD_CONFIG_DIR="$work/config" LNKD_STATE_DIR="$work/state" LNKD_CACHE_DIR="$work/cache"
+export WCLNKD_CONFIG_DIR="$work/config" WCLNKD_STATE_DIR="$work/state" WCLNKD_CACHE_DIR="$work/cache"
 export MESSAGING_STORE="$work/wirecat.db"
 export DBUS_SESSION_BUS_ADDRESS="disabled:"
-unset LNKD_TOKEN
+unset WCLNKD_TOKEN
 cli=(node "$root/dist/bin/lnkd.js")
 
 pnpm --dir "$root" -s build >/dev/null

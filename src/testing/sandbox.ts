@@ -8,11 +8,11 @@ const saved = { ...process.env }
 // cli-base's setup already gave this file a fresh TMPDIR and HOME, a keyring that throws and no network, and points
 // every folder and store variable at them (WC-TEST-1, WC-STORE-14). The config folder is set only because tests
 // write into it by name.
-process.env.LNKD_CONFIG_DIR = join(tmpdir(), "config")
-process.env.LNKD_NO_UPDATE_CHECK = "1"
-process.env.LNKD_TEST_ARGV_LOG = ARGV_LOG
-delete process.env.LNKD_PROFILE
-delete process.env.LNKD_READ_ONLY
+process.env.WCLNKD_CONFIG_DIR = join(tmpdir(), "config")
+process.env.WCLNKD_NO_UPDATE_CHECK = "1"
+process.env.WCLNKD_TEST_ARGV_LOG = ARGV_LOG
+delete process.env.WCLNKD_PROFILE
+delete process.env.WCLNKD_READ_ONLY
 delete process.env.AI_AGENT
 delete process.env.CLAUDECODE
 

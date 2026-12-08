@@ -74,7 +74,7 @@ it("posts create without a terminal and without --yes asks for confirmation and 
 
 it("posts.publish: deny stops posts create, as every post is public at once", async () => {
   const service = fakeLinkedIn()
-  const config = join(process.env.LNKD_CONFIG_DIR ?? "", "config.json")
+  const config = join(process.env.WCLNKD_CONFIG_DIR ?? "", "config.json")
   mkdirSync(dirname(config), { recursive: true })
   writeFileSync(config, JSON.stringify({ profiles: { [POSTER]: { permissions: { "posts.publish": "deny" } } } }))
   try {
@@ -90,9 +90,9 @@ it("posts.publish: deny stops posts create, as every post is public at once", as
   }
 })
 
-it("LNKD_READ_ONLY refuses posts create and posts delete", async () => {
+it("WCLNKD_READ_ONLY refuses posts create and posts delete", async () => {
   const service = fakeLinkedIn()
-  const env = { LNKD_READ_ONLY: "1" }
+  const env = { WCLNKD_READ_ONLY: "1" }
   const keyring = bothProfiles()
   expect((await runCli(create("--visibility", "public", "--yes", "--json"), { keyring, service, env })).code).toBe(5)
   expect(
@@ -241,12 +241,12 @@ it("no MCP tool posts: posts create and delete are a person's commands (NEED-299
   }
 })
 
-it("LNKD_TOKEN is a data portability token: posting needs a profile signed in with session start", async () => {
+it("WCLNKD_TOKEN is a data portability token: posting needs a profile signed in with session start", async () => {
   const service = fakeLinkedIn()
   const refused = await runCli(create("--visibility", "public", "--yes", "--json"), {
     keyring: memoryKeyring(),
     service,
-    env: { LNKD_TOKEN: FAKE_POST_TOKEN },
+    env: { WCLNKD_TOKEN: FAKE_POST_TOKEN },
   })
   expect(refused.json()).toMatchObject({ error: { reason: "session.not-posting" } })
   expect(service.calls).toEqual([])
@@ -278,7 +278,7 @@ it("posts.delete.force: deny stops posts delete before its request", async () =>
   const keyring = bothProfiles()
   const service = fakeLinkedIn()
   expect((await runCli(create("--visibility", "public", "--yes"), { keyring, service })).code).toBe(0)
-  const config = join(process.env.LNKD_CONFIG_DIR ?? "", "config.json")
+  const config = join(process.env.WCLNKD_CONFIG_DIR ?? "", "config.json")
   mkdirSync(dirname(config), { recursive: true })
   writeFileSync(config, JSON.stringify({ profiles: { [POSTER]: { permissions: { "posts.delete.force": "deny" } } } }))
   try {
@@ -304,10 +304,10 @@ it("session status --check on an expired posting token says how to make a postin
   expect(service.calls.map((call) => call.path)).toEqual(["/v2/userinfo"])
 })
 
-it("LNKD_TOKEN cannot hold a saved posting sign-in", async () => {
+it("WCLNKD_TOKEN cannot hold a saved posting sign-in", async () => {
   const refused = await runCli(create("--visibility", "public", "--yes", "--json"), {
     keyring: memoryKeyring(),
-    env: { LNKD_TOKEN: encodeSignIn(FAKE_POST_TOKEN, { author: FAKE_AUTHOR }) },
+    env: { WCLNKD_TOKEN: encodeSignIn(FAKE_POST_TOKEN, { author: FAKE_AUTHOR }) },
   })
   expect(refused.json()).toMatchObject({ error: { reason: "session.unreadable" } })
 })

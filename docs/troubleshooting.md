@@ -19,7 +19,7 @@ profile name for a support request.
 - **The command asks you to name a profile.** A profile is a name you choose for one account, and a command that uses
   an account never guesses one.
 - **The settings file has a mistake**, or other users of the computer can read it.
-- **A change is refused.** The profile's permissions, or `LNKD_READ_ONLY`, do not allow it.
+- **A change is refused.** The profile's permissions, or `WCLNKD_READ_ONLY`, do not allow it.
 - **The service refuses the request.** The sign-in is missing or has ended.
 
 ## Ways to fix it
@@ -30,10 +30,10 @@ Start with the first row. `lnkd doctor` reads no keyring and uses no network, so
 | --- | --- |
 | Not sure what is set up | Run `lnkd doctor`. It shows the version, the profiles and every problem it finds. |
 | `lnkd` is not found | Open a new terminal. If that does not help, check that npm's global folder is on `PATH`. |
-| "name a profile" | Put the profile first, as in `lnkd personal config show`, or set `LNKD_PROFILE=personal`. |
+| "name a profile" | Put the profile first, as in `lnkd personal config show`, or set `WCLNKD_PROFILE=personal`. |
 | `doctor` lists `config.issues` | Run the `config unset` that each issue gives, or fix `config.json` by hand. |
 | `doctor` lists `files.problems` | Run each `chmod` that `doctor` prints after "to make it private:". `doctor` never changes a file mode itself. |
-| A write is refused | Change the profile's permissions, or unset `LNKD_READ_ONLY`. See [settings](configuration.md#permissions). |
+| A write is refused | Change the profile's permissions, or unset `WCLNKD_READ_ONLY`. See [settings](configuration.md#permissions). |
 | The error says to sign in | Run the sign-in command that the error names, then the command again. |
 | `sync` says LinkedIn has not enabled the data yet (`snapshot.not-enabled`) | Wait a few hours and run `sync` again. A new app's data took from 18 minutes to 7 hours in our test. Keep the token. |
 | `sync` says LinkedIn answered no snapshot page or no rows (`snapshot.empty`) | Run `sync` again later. Nothing in the store changed. |
