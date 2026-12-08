@@ -44,7 +44,7 @@ While a sync round runs, LinkedIn's raw snapshot pages wait in the state folder,
 folder is removed. `account remove` deletes the whole `checkpoints/personal` folder, with `--delete-data` and with
 `--keep-data`, so no raw page stays behind. A round of another LinkedIn member is dropped at the next sync.
 
-`LNKD_TOKEN` is for CI only. When it is set, it wins over the keyring and the file, and it serves every profile.
+`WCLNKD_TOKEN` is for CI only. When it is set, it wins over the keyring and the file, and it serves every profile.
 `session end` does not clear it: unset the variable yourself, and remove the app on LinkedIn.
 
 `lnkd personal mcp serve --http` listens on `127.0.0.1` only, for browser apps that reach it through your own

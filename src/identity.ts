@@ -10,7 +10,7 @@ export const PACKAGE = "@wirecat/linkedin-cli"
 export const IDENTITY: AppIdentity = {
   command: "lnkd",
   appName: "linkedin-cli",
-  envPrefix: "LNKD",
+  envPrefix: "WCLNKD",
   description:
     "your own LinkedIn data (messages, connections, invitations, profile) through LinkedIn's official data " +
     "portability API for agents, and posts you publish yourself through Share on LinkedIn",

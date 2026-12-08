@@ -35,8 +35,8 @@ const signedInProfile = async () => {
   const home = mkdtempSync(join(tmpdir(), "lnkd-messages-"))
   const env = {
     MESSAGING_STORE: join(home, "wirecat.db"),
-    LNKD_STATE_DIR: join(home, "state"),
-    LNKD_CONFIG_DIR: join(home, "config"),
+    WCLNKD_STATE_DIR: join(home, "state"),
+    WCLNKD_CONFIG_DIR: join(home, "config"),
   }
   const started = await runCli(["personal", "session", "start", "--json"], { keyring, env, stdin: FAKE_TOKEN })
   expect(started.code).toBe(0)

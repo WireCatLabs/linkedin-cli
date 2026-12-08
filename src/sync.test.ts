@@ -19,7 +19,7 @@ type Profile = { keyring: KeyringStore; env: NodeJS.ProcessEnv }
 const signedInProfile = async (): Promise<Profile> => {
   const keyring = memoryKeyring()
   const home = mkdtempSync(join(tmpdir(), "lnkd-sync-"))
-  const env = { MESSAGING_STORE: join(home, "wirecat.db"), LNKD_STATE_DIR: join(home, "state") }
+  const env = { MESSAGING_STORE: join(home, "wirecat.db"), WCLNKD_STATE_DIR: join(home, "state") }
   const started = await runCli(["personal", "session", "start", "--json"], { keyring, env, stdin: FAKE_TOKEN })
   expect(started.code).toBe(0)
   return { keyring, env }
@@ -588,7 +588,7 @@ it("a token of another member than the profile's is refused before any snapshot 
 })
 
 it("a profile with no member on record is refused before LinkedIn is called", async () => {
-  const configFile = join(process.env.LNKD_CONFIG_DIR ?? "", "config.json")
+  const configFile = join(process.env.WCLNKD_CONFIG_DIR ?? "", "config.json")
   mkdirSync(join(configFile, ".."), { recursive: true })
   writeFileSync(configFile, JSON.stringify({ profiles: { unrecorded: {} } }))
   try {

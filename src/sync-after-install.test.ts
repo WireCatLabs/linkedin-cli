@@ -9,7 +9,7 @@ import { runCli } from "./testing/harness.js"
 
 const keyring = memoryKeyring()
 const home = mkdtempSync(join(tmpdir(), "lnkd-install-"))
-const profile = { MESSAGING_STORE: join(home, "wirecat.db"), LNKD_STATE_DIR: join(home, "state") }
+const profile = { MESSAGING_STORE: join(home, "wirecat.db"), WCLNKD_STATE_DIR: join(home, "state") }
 
 // session start records the profile's member, which sync needs before it calls LinkedIn.
 beforeAll(async () => {
@@ -21,7 +21,7 @@ describe("sync runs right after install, whatever the shared WireCat config hold
   for (const one of syncAfterInstallCases({
     sync: ["personal", "sync", "--max-pages", "2"],
     run: (argv, env) => runCli(argv, { keyring, service: fakeLinkedIn(), env: { ...profile, ...env } }),
-    profileLevels: { variable: "LNKD_CONFIG_DIR", keys: ["sync"] },
+    profileLevels: { variable: "WCLNKD_CONFIG_DIR", keys: ["sync"] },
   }))
     it(one.name, () => one.run())
 })

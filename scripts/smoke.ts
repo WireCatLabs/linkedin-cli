@@ -66,16 +66,16 @@ try {
     { encoding: "utf8", env: npmEnv, stdio: "pipe" },
   )
   const env = {
-    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(XDG_|LNKD_)/.test(key))),
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(XDG_|WCLNKD_)/.test(key))),
     NODE_OPTIONS: "",
     HOME: temp,
     DBUS_SESSION_BUS_ADDRESS: "disabled:",
-    LNKD_CONFIG_DIR: join(temp, "config"),
-    LNKD_STATE_DIR: join(temp, "state"),
-    LNKD_CACHE_DIR: join(temp, "cache"),
+    WCLNKD_CONFIG_DIR: join(temp, "config"),
+    WCLNKD_STATE_DIR: join(temp, "state"),
+    WCLNKD_CACHE_DIR: join(temp, "cache"),
     WIRECAT_STATE_DIR: join(temp, "wirecat"),
     MESSAGING_STORE: join(temp, "never-owner.db"),
-    LNKD_NO_UPDATE_CHECK: "1",
+    WCLNKD_NO_UPDATE_CHECK: "1",
   }
   const bin = join(installed, "node_modules", name, "dist/bin/lnkd.js")
   const run = (args: string[]) =>

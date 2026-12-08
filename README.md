@@ -105,7 +105,7 @@ says how long it took in our test.
 
 LinkedIn gives no refresh token. When the token expires, `lnkd` says so and shows these steps again.
 
-In CI, set `LNKD_TOKEN` instead. It wins over the keyring, serves every profile, and `session end` does not clear it.
+In CI, set `WCLNKD_TOKEN` instead. It wins over the keyring, serves every profile, and `session end` does not clear it.
 It is a data portability token: posting needs a profile signed in with `session start`.
 
 ## Use it with your agent

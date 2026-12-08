@@ -5,7 +5,7 @@
 Every command, option and exit code, generated from the program itself. For the same list as JSON, run
 `lnkd commands --json`.
 
-**The first word is the profile**, a name you choose: `lnkd personal config show`. `LNKD_PROFILE`
+**The first word is the profile**, a name you choose: `lnkd personal config show`. `WCLNKD_PROFILE`
 does the same for a whole shell session. No profile is assumed: a command that uses an account stops without one and
 lists the profiles on this computer.
 
@@ -73,7 +73,7 @@ lnkd session start [options]
 
 ### `lnkd session status`
 
-show where this profile's token comes from: LNKD_TOKEN, the keyring or a file, never the token; --check asks LinkedIn whose token it is
+show where this profile's token comes from: WCLNKD_TOKEN, the keyring or a file, never the token; --check asks LinkedIn whose token it is
 
 ```sh
 lnkd session status [options]

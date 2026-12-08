@@ -4,8 +4,8 @@ import { afterEach, expect, it } from "vitest"
 import { fakeLinkedIn, SNAPSHOT } from "./testing/fake-linkedin.js"
 import { runCli } from "./testing/harness.js"
 
-const configDir = process.env.LNKD_CONFIG_DIR
-if (!configDir) throw new Error("LNKD_CONFIG_DIR is unset: the test setup must give every run its own folder")
+const configDir = process.env.WCLNKD_CONFIG_DIR
+if (!configDir) throw new Error("WCLNKD_CONFIG_DIR is unset: the test setup must give every run its own folder")
 const configFile = join(configDir, "config.json")
 afterEach(() => rmSync(configFile, { force: true }))
 
