@@ -21,8 +21,8 @@ export const API = {
 const api = serviceApiPermissions(API)
 
 // A post goes out on create and a delete is for good, so posts create also checks posts.publish and posts delete
-// posts.delete.force, each named by --dry-run. The message reads name the messages key the same way
-// (src/messages-permission.ts).
+// posts.delete.force, each named by --dry-run. The message reads also check the messages key, so cli-core refuses
+// them on deny (src/messages-permission.ts).
 export const permissions = commandPermissions({
   extra: [...api.extra, ...CONTENT_WRITE_KEYS],
   alsoChecks: (path) => [

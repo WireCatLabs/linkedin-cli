@@ -446,9 +446,11 @@ describe("the messages permission key", () => {
 
   it.each([
     [["chats", "list"]],
+    [["chats", "show", "2-fake-conversation-1"]],
     [["messages", "list", "2-fake-conversation-1"]],
     [["search", "messages", "hello"]],
     [["sync"]],
+    [["sync", "--dry-run"]],
     [["api", "member-change-logs"]],
     [["api", "member-snapshot-data", "--domain", "INBOX"]],
   ])("deny messages stops %j before LinkedIn or the store is reached", async (words) => {
@@ -458,22 +460,50 @@ describe("the messages permission key", () => {
     expect(service.calls).toEqual([])
   })
 
+  it.each([
+    [["chats", "list"]],
+    [["chats", "show", "2-fake-conversation-1"]],
+    [["sync"]],
+    [["api", "member-change-logs"]],
+    [["api", "member-snapshot-data", "--domain", "INBOX"]],
+  ])("a read that also checks messages names the key and the owner's fix: %j", async (words) => {
+    const { ran } = await denied(words)
+    const { message } = ran.json().error
+    expect(message).toMatch(/^profile personal denies messages \(permissions\.messages is deny, from the config file\)/)
+    expect(message).toContain("to allow it: lnkd personal config set permissions.messages allow")
+  })
+
   it("deny messages leaves the member read alone", async () => {
     const { ran } = await denied(["api", "member-authorizations"])
     expect(ran.code, ran.err).toBe(0)
   })
 
-  it("over MCP, messages=deny refuses the message reads and the changelog before any request", async () => {
+  it("over MCP, messages=deny lists the message reads as unavailable and refuses them before any request", async () => {
     const service = fakeLinkedIn()
     const options: RunOptions & ServiceEnvironment = { tty: false, keyring: signedIn(), fetch: service.fetch }
     const mcp = await mcpOverStdio((streams) =>
       run(["personal", "mcp", "serve", "--permission", "messages=deny"], { ...options, ...streams }),
     )
     try {
-      for (const command of ["chats list", "api member-change-logs"]) {
+      for (const command of [
+        "chats list",
+        "chats show",
+        "sync",
+        "api member-change-logs",
+        "api member-snapshot-data",
+      ]) {
+        const found = await mcp.call("lnkd_tools_search", { query: command })
+        expect(found.body, command).toMatchObject({
+          items: expect.arrayContaining([
+            expect.objectContaining({ command, availability: expect.objectContaining({ available: false }) }),
+          ]),
+        })
+      }
+      for (const command of ["chats list", "sync", "api member-change-logs"]) {
         const refused = await mcp.call("lnkd_read", { command })
         expect(refused.isError, command).toBe(true)
-        expect(JSON.stringify(refused.body)).toContain("permission_error")
+        expect(JSON.stringify(refused.body), command).toContain("permission_error")
+        expect(JSON.stringify(refused.body), command).toContain("permissions.messages allow")
       }
       expect(service.calls).toEqual([])
     } finally {

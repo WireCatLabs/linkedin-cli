@@ -120,12 +120,12 @@ Ask in plain words. The agent picks the commands.
 
 ```sh
 lnkd skill install
-lnkd personal mcp add claude-code --allow-writes   # or: codex
-lnkd personal mcp config                           # the entry for any other MCP client
+lnkd personal mcp add claude-code   # or: codex
+lnkd personal mcp config            # the entry for any other MCP client
 ```
 
-`lnkd personal mcp check` shows the tools your agent gets. `mcp add` asks for `--allow-writes` because two tools
-write, `store recover run` and `store migrate`. Both repair or migrate the store on this computer, and neither writes
+`lnkd personal mcp check` shows the tools your agent gets. `mcp add` says that two tools may write, `store recover
+run` and `store migrate`, and that `lnkd config set writes off` turns writes off. Both repair or migrate the store on this computer, and neither writes
 to LinkedIn.
 
 More: [agents and MCP](https://github.com/WireCatLabs/linkedin-cli/blob/main/docs/usage.md#agents)
