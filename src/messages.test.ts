@@ -468,7 +468,7 @@ describe("the messages permission key", () => {
     [["api", "member-snapshot-data", "--domain", "INBOX"]],
   ])("a read that also checks messages names the key and the owner's fix: %j", async (words) => {
     const { ran } = await denied(words)
-    const { message } = ran.json().error
+    const { message } = (ran.json() as { error: { message: string } }).error
     expect(message).toMatch(/^profile personal denies messages \(permissions\.messages is deny, from the config file\)/)
     expect(message).toContain("to allow it: lnkd personal config set permissions.messages allow")
   })
