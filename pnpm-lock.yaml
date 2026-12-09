@@ -45,8 +45,8 @@ importers:
         specifier: 5.0.5
         version: 5.0.5(vitest@5.0.5)
       '@wirecat/cli-testing':
-        specifier: 0.7.4
-        version: 0.7.4
+        specifier: 0.8.0
+        version: 0.8.0
       cspell:
         specifier: 10.4.0
         version: 10.4.0
@@ -1138,8 +1138,8 @@ packages:
       ssh2:
         optional: true
 
-  '@wirecat/cli-testing@0.7.4':
-    resolution: {integrity: sha512-C3sWZsGDvaahJ2yBkvWw3Sax2Q7dElMJqdLZcuEYw0WDp4C1q9fwyX9UqVobG74XeVUvTMnOQDUHGiiIltpt/A==}
+  '@wirecat/cli-testing@0.8.0':
+    resolution: {integrity: sha512-eaDpznGj/+++4sPwA73eMObJqres2LK2zmhw8gQ7sJ2DfmH7UKVlJgdXsk/tcn6KfitEdLFZjVTKrU+lh3OIaw==}
     engines: {node: ^22.16.0 || >=24}
     hasBin: true
 
@@ -2988,7 +2988,7 @@ snapshots:
       - supports-color
       - typescript
 
-  '@wirecat/cli-testing@0.7.4':
+  '@wirecat/cli-testing@0.8.0':
     dependencies:
       '@modelcontextprotocol/client': 2.4.0
 
