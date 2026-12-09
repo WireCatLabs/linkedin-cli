@@ -70,7 +70,8 @@ Agent:  (runs wcat search all 'Alice Example pilot')
 ## Quick start
 
 ```sh
-npm install -g @wirecat/linkedin-cli
+pnpm add -g @wirecat/linkedin-cli   # or: npm install -g @wirecat/linkedin-cli
+lnkd skill install               # the agent skill, for Claude Code, Codex, Gemini CLI and OpenClaw
 lnkd personal session start      # shows the setup steps, asks for the token and checks it
 lnkd personal sync               # copies your LinkedIn snapshot into the local store
 lnkd personal status             # how far the copy is, without calling LinkedIn
@@ -78,7 +79,7 @@ lnkd personal chats list         # your conversations, from the copy on this com
 ```
 
 `personal` is a profile, a name you choose for one LinkedIn account. It is the first word of every command that uses
-an account, and none is ever assumed. You need Node.js 22.16 or a later 22.x, or 24 or later. `lnkd doctor` needs no
+an account, and none is ever assumed. You need Node.js 22.16 or a later 22.x, or Node.js 24 or later. `lnkd doctor` needs no
 network and shows what is set up.
 
 To read the copy, use `lnkd personal chats list`, `lnkd personal messages list <chat>` and
