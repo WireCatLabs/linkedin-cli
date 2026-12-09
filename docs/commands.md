@@ -753,7 +753,7 @@ lnkd mcp config [options]
 
 ### `lnkd mcp add`
 
-add this profile's local MCP server to Codex, Claude Code or Hermes Agent
+add this profile's local MCP server to Codex, Claude Code or Hermes Agent, and say how many of its tools may write
 
 **Changes something on this computer only.**
 
@@ -767,10 +767,10 @@ lnkd mcp add <client> [options]
 
 | Option | What it does |
 |---|---|
-| `--allow-writes` | acknowledge that this profile offers writing tools. |
+| `--allow-writes` | not needed any more: mcp add installs a profile that may write without it. |
 | `--permission <key=level>` | make a permission stricter for this server only, like api.member-snapshot-data=deny; it never loosens the profile; repeat for more keys. |
 
-**Example:** `lnkd personal mcp add codex --allow-writes`
+**Example:** `lnkd personal mcp add codex`
 
 ### `lnkd mcp check`
 

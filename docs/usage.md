@@ -27,12 +27,12 @@ leaves Hermes out. `lnkd personal mcp serve` serves the profile's commands over 
 `mcp add` registers it with an agent:
 
 ```sh
-lnkd personal mcp add claude-code --allow-writes   # or: codex
-lnkd personal mcp config                           # the entry for any other MCP client
+lnkd personal mcp add claude-code   # or: codex
+lnkd personal mcp config            # the entry for any other MCP client
 ```
 
-`mcp add` asks for `--allow-writes` because two tools write, `store recover run` and `store migrate`. Both repair or
-migrate the store on this computer, and neither writes to LinkedIn.
+`mcp add` says that two tools may write, `store recover run` and `store migrate`, and that `lnkd config set writes off`
+turns writes off. Both repair or migrate the store on this computer, and neither writes to LinkedIn.
 
 The server offers every command, the ones that write included, except `posts create` and `posts delete`: only a
 person at a terminal publishes or deletes a LinkedIn post. The profile's permissions decide what runs, as

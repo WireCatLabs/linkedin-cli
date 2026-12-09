@@ -227,10 +227,10 @@ imported messages, and `importedReadCommands` has since filled it.
   two pages is never tied again. Once tied, its fresh messages name the snapshot's person and the placeholder record
   is deleted. A deleted placeholder's person entity stays in the store, flagged for the owner, as cli-core keeps an
   entity an import made.
-- **One `messages` permission key.** cli-core checks one key per command path; `deny messages` already stops
-  `messages …` and `search messages`. A `preAction` hook (`src/messages-permission.ts`) stops `chats list|show`,
-  `sync`, `api member-snapshot-data` and `api member-change-logs` too, on the CLI and over MCP; `alsoChecks` names
-  the key for `--dry-run` and discovery (WC-PERM-4, review SEC-2).
+- **One `messages` permission key.** `deny messages` stops `messages …` and `search messages` by their own key.
+  `chats list|show`, `sync`, `api member-snapshot-data` and `api member-change-logs` list it in `alsoChecks`
+  (`src/messages-permission.ts`), and since cli-core 3.20 a `deny` on such a key refuses them in discovery, over MCP
+  and on the CLI, with the owner's fix line (WC-PERM-4, review SEC-2). The CLI's own `preAction` hook is gone.
 - **A refused row keeps the round from the last-sync mark.** The sync answers `complete: false` with the refusal as
   an issue and does not save the round as the last sync. Since cli-core 3.13 a large table is fitted to the store's
   limit (cli-core#3638) instead of refused.

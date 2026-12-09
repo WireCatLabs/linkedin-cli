@@ -28,10 +28,7 @@ import { statusCommand } from "./commands/status.js"
 import { syncCommand } from "./commands/sync.js"
 import { configuration } from "./config.js"
 import { IDENTITY, PACKAGE, SERVICE, SKILL } from "./identity.js"
-import { refuseWithoutMessages } from "./messages-permission.js"
 import { PROVIDER } from "./provider.js"
-
-const messagesGuard = refuseWithoutMessages(configuration.resolveSettings)
 
 const update = appUpdate({
   packageName: PACKAGE,
@@ -85,14 +82,12 @@ export const definition = (): ProgramDefinition => ({
   commands: () => [
     commandsCommand(IDENTITY),
     sessionCommand(),
-    syncCommand().hook("preAction", messagesGuard),
+    syncCommand(),
     statusCommand(),
     // None of its own: cli-core then reads the member `session start` recorded, the account sync writes under.
-    ...importedReadCommands({ app: IDENTITY, provider: PROVIDER.name, configuration, accountOf: () => undefined }).map(
-      (group) => group.hook("preAction", messagesGuard),
-    ),
+    ...importedReadCommands({ app: IDENTITY, provider: PROVIDER.name, configuration, accountOf: () => undefined }),
     accountCommand(),
-    apiCommand().hook("preAction", messagesGuard),
+    apiCommand(),
     ...postsCommands(),
     appDoctorCommand(IDENTITY, configuration, { packageName: PACKAGE }),
     skillCommand(IDENTITY, SKILL),
