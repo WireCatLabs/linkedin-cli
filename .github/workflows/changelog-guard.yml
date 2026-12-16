@@ -9,4 +9,4 @@ permissions:
 
 jobs:
   changelog:
-    uses: WireCatLabs/cli-base/.github/workflows/changelog-guard.yml@bbc38b1fbe48242c9d8860f1631a91b5ea637b04 # v3.1.8
+    uses: WireCatLabs/cli-base/.github/workflows/changelog-guard.yml@544fe4cc7ee2a51e9ffda33882c82dc86be3f63a # v3.6.1
