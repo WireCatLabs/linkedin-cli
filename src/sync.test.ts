@@ -458,7 +458,7 @@ it("a second sync of the profile is refused while one runs, and the first one en
     }) as typeof service.fetch,
   }
   const first = await sync(profile, busy)
-  expect(second?.json()).toMatchObject({ error: { code: "provider_unavailable", reason: "sync.running" } })
+  expect(second?.json()).toMatchObject({ error: { code: "rate_limited", reason: "sync.running" } })
   expect(item(first)).toMatchObject({ complete: true })
   expect((await sync(profile)).code).toBe(0)
 })

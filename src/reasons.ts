@@ -22,7 +22,7 @@ const OWN: [reason: string, code: string, message: string][] = [
   ["changes.gap", "provider_error", "the copy may lack a change the changelog read refused or could not reach"],
   ["changes.more", "timeout", "the changelog has more changes than the run read; the next sync reads on"],
   ["snapshot.refused", "validation_error", "the store refused rows of the last snapshot round"],
-  ["sync.running", "provider_unavailable", "another sync of this profile is running"],
+  ["sync.running", "rate_limited", "another sync of this profile is running"],
   ["changes.failed", "provider_error", "the changelog read failed; the snapshot part of the sync still ran"],
   ["sync.other-member", "authentication_error", "the token is another LinkedIn member's than the profile's"],
   ["linkedin.version-refused", "provider_error", "LinkedIn no longer serves the API version lnkd sends"],

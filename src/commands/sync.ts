@@ -134,7 +134,7 @@ const accountOf = (profile: string, env: NodeJS.ProcessEnv): string => {
 const syncLock = (checkpoint: string) =>
   acquireLock(join(dirname(checkpoint), "sync.lock")).catch((error: unknown) => {
     if (!isCliError(error) || error.details.reason !== "file.locked") throw error
-    throw new CliError("provider_unavailable", "another sync of this profile is running; retry when it ends", {
+    throw new CliError("rate_limited", "another sync of this profile is running; retry when it ends", {
       reason: "sync.running",
       retryable: true,
       holders: error.details.holders,
