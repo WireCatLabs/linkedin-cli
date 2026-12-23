@@ -212,7 +212,8 @@ there. The same snapshot twice changes nothing. A new snapshot round starts at m
 now.
 
 LinkedIn's snapshot can lag a day or more behind. So `sync` also reads LinkedIn's changelog, at most once an hour as
-LinkedIn asks, and a new message is in the copy within about an hour. Such a message stays on its own until the
+LinkedIn asks, and a new message is in the copy within about an hour. A read that ran out of time keeps what it got,
+and the next `sync` reads on at once. Such a message stays on its own until the
 snapshot brings the same one, and then the snapshot's copy replaces it. The changelog names the sender by an id, not
 by name. Until `lnkd` can tie that id to a person, the sender shows as "LinkedIn member #1", "#2" and so on. Each
 person keeps their own number, so two people never look like one. After the next snapshot round the real name

@@ -209,6 +209,11 @@ imported messages, and `importedReadCommands` has since filled it.
   `activityId` the latest processed wins; a FAILURE alone, another resource, or a field LinkedIn could not process
   is counted and skipped. An UPDATE of a message only the snapshot holds waits for the next snapshot. A changelog
   failure (429, 401 before LinkedIn enables it) is an issue of the answer, and the snapshot part still runs.
+  The read has the run's time but not its `--max-pages`; stopped early, it saves what it has and `more: true`, and the
+  next run reads on without the hour's wait. A refused or unreachable change sets `gap`, cleared by a whole
+  snapshot round that starts 48 hours or more after it: LinkedIn's snapshot lags, so an earlier one proves nothing.
+- **One sync of a profile at a time.** The staged pages and the changelog cursor have one writer: `sync.lock` beside the
+  checkpoint. The run releases it on a timeout or a signal too.
 - **One message, two sources.** No id is shared: the snapshot's message id is a hash with the sender's profile URL,
   which an event lacks. The twin rule: same thread, same direction, same text after whitespace folding, the
   snapshot's DATE within 10 minutes of the event's `capturedAt` (LinkedIn's advice), nearest first, each snapshot

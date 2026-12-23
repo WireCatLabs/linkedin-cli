@@ -393,12 +393,21 @@ export const linkedinPublisher = ({
       } satisfies ContentPost
     },
     async remove(externalId) {
+      const unknown = (details: Record<string, unknown>) =>
+        new CliError(
+          "outcome_unknown",
+          "LinkedIn did not confirm the delete, so the post may be gone; the same delete again is safe and confirms it",
+          details,
+        )
       const response = await fetch(`${API}/rest/posts/${encodeURIComponent(externalId)}`, {
         method: "DELETE",
         headers: { ...headersFor(token()), "x-restli-method": "DELETE" },
+      }).catch((error: unknown) => {
+        throw isCliError(error) && error.details.sent === false ? error : unknown({})
       })
       // A second delete answers 404 live (FIND-2998): the post is already gone.
       if (response.ok || response.status === 404) return
+      if (response.status >= 500 || response.status === 408) throw unknown({ status: response.status })
       throw await postingFailure(response, "the delete")
     },
   }

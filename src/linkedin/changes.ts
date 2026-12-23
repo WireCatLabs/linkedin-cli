@@ -56,7 +56,7 @@ export interface ChangesRead {
   events: ChangeEvent[]
   /** Elements that were not an event lnkd can place (no id, time or resource): counted, never written. */
   unreadable: number
-  /** The read stopped at MAX_CHANGE_PAGES with more to come. */
+  /** The read stopped at MAX_CHANGE_PAGES, or because `stop` said so, with more to come. */
   more: boolean
   /** More events than LinkedIn's largest page share this instant: paging by time cannot pass them. */
   stuckAt: number | undefined
@@ -68,7 +68,7 @@ export interface ChangesRead {
  */
 export const readChanges = async (
   call: ServiceApiCall,
-  { startTime, seen }: { startTime: number; seen: ReadonlySet<string> },
+  { startTime, seen, stop = () => false }: { startTime: number; seen: ReadonlySet<string>; stop?: () => boolean },
 ): Promise<ChangesRead> => {
   const known = new Set(seen)
   const events: ChangeEvent[] = []
@@ -76,6 +76,7 @@ export const readChanges = async (
   let from = startTime
   let size = PAGE
   for (let page = 0; page < MAX_CHANGE_PAGES; page++) {
+    if (stop()) return { events, unreadable, more: true, stuckAt: undefined }
     const answer = await call("memberChangeLogs", {
       path: {},
       query: { q: "memberAndApplication", count: String(size), startTime: String(from) },

@@ -432,6 +432,37 @@ it("rows the store refuses make the answer incomplete with issues, and the round
   expect(await status(profile)).toMatchObject({ item: { last_sync: null } })
 })
 
+it("a sync after a round with refused rows still says the copy is not whole", async () => {
+  const profile = await signedInProfile()
+  expect(item(await sync(profile))).toMatchObject({ complete: true })
+  const huge: SnapshotPage = { domain: "A".repeat(600), rows: [{ Link: "https://example.com" }] }
+  await sync(profile, fakeLinkedIn({ pages: [...SNAPSHOT, huge] }), "--rescan")
+  const later = await sync(profile)
+  expect(later.json()).toMatchObject({
+    item: { snapshot: "skipped", complete: false },
+    meta: { complete: false, issues: [expect.objectContaining({ reason: "snapshot.refused" })] },
+  })
+})
+
+it("a second sync of the profile is refused while one runs, and the first one ends whole", async () => {
+  const profile = await signedInProfile()
+  const service = fakeLinkedIn()
+  let second: Awaited<ReturnType<typeof sync>> | undefined
+  const busy = {
+    ...service,
+    fetch: (async (input, init) => {
+      if (second === undefined && String(input).includes("start=2")) {
+        second = await sync(profile, fakeLinkedIn(), "--rescan")
+      }
+      return service.fetch(input, init)
+    }) as typeof service.fetch,
+  }
+  const first = await sync(profile, busy)
+  expect(second?.json()).toMatchObject({ error: { code: "provider_unavailable", reason: "sync.running" } })
+  expect(item(first)).toMatchObject({ complete: true })
+  expect((await sync(profile)).code).toBe(0)
+})
+
 it("sync runs in a recorded run named after it, and ends in timeout when LinkedIn never answers", async () => {
   const profile = await signedInProfile()
   const recorded = await runCli(["--record", "personal", "sync", "--json"], { ...profile, service: fakeLinkedIn() })
