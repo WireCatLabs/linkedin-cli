@@ -25,7 +25,7 @@ for the EU's Digital Markets Act. It adds to the archive import `wcat` already h
 ## Answers
 
 - **Category:** messenger
-- **Kinds:** messages, content
+- **Kinds:** messages
 - **Content languages:** en, ru, es
 - **Sign-in:** an API token or key
 - **The API:** official API documentation only
@@ -33,6 +33,8 @@ for the EU's Digital Markets Act. It adds to the archive import `wcat` already h
 - **How people filter:** by time, by person, by words in the text
 - **Never in the store, a log or the output:** tokens and passwords
 - **Untrusted input:** messages from other people, names and titles set by others, links
+
+The member's own posts, which lnkd only publishes, are no kind of cli-core's; `src` runs its `contentPublishContract`.
 
 The data is a person's messages and contacts, read in bulk from a snapshot, never live. The owner chose the
 `messenger` category (NEED-3002, answer A), so lnkd takes its command words and its parity list from it. The identity
