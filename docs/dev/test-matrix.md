@@ -7,7 +7,7 @@ ran it · ⛔ not tested offline, with the reason and where it is checked instea
 Measured from the test run (`coverage/argv.jsonl`), not searched for — see
 [TESTING.md](TESTING.md) for how, and for the states and failures that cut across commands.
 
-**112 ✅ · 56 ⛔ · 0 ❌** — 56 commands, 112 options.
+**113 ✅ · 56 ⛔ · 0 ❌** — 56 commands, 113 options.
 
 | Command | Option | | Note |
 |---|---|---|---|
@@ -169,6 +169,7 @@ Measured from the test run (`coverage/argv.jsonl`), not searched for — see
 | *global* | `--timeout` | ✅ |  |
 | *global* | `--offline` | ✅ |  |
 | *global* | `--no-input` | ✅ |  |
+| *global* | `--credential-storage` | ✅ |  |
 | *global* | `--max-input-bytes` | ✅ |  |
 | *global* | `--max-output-bytes` | ✅ |  |
 | *global* | `--brief` | ✅ |  |

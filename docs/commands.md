@@ -23,6 +23,7 @@ lists the profiles on this computer.
 | `--timeout <duration>` | give up on the whole command after this — 30s, 2m, 500ms. |
 | `--offline` | answer from what was recorded and never connect; fails if nothing was. |
 | `--no-input` | never prompt or open interactive login; piped input remains available. |
+| `--credential-storage <storage>` | where sign-ins are kept: keyring only (a locked keyring is an error) or file only; left out, the keyring with a private file behind it; WIRECAT_CREDENTIAL_STORAGE says the same for every tool. |
 | `--max-input-bytes <bytes>` | maximum buffered input bytes (default: 16777216). |
 | `--max-output-bytes <bytes>` | maximum machine output bytes (default: 4194304; 0 disables). |
 | `--brief` | found items as reference, title, time, author and excerpt only. |
@@ -67,7 +68,7 @@ lnkd session start [options]
 
 | Option | What it does |
 |---|---|
-| `--credential-storage <storage>` | where the token is kept: keyring, which falls back to a private file by itself, or file. Default: `keyring`. |
+| `--credential-storage <storage>` | where the token is kept: keyring only (a locked keyring is an error) or file only; left out, the keyring with a private file behind it. Default: `keyring`. |
 
 **Example:** `lnkd personal session start`, `lnkd personal session start --credential-storage file`
 
@@ -145,7 +146,7 @@ read the conversations sync copied
 
 ### `lnkd chats list`
 
-chats, newest first, archived ones included; the query is answered from the local store, so online, where the messenger filters nothing, it needs --offline
+chats, newest first, archived ones included; a bare word finds a chat by its title, as title: does. The messenger filters nothing, so a query is answered from the local store, online too, and meta.as_of says when the store last saved the whole chat list
 
 ```sh
 lnkd chats list [query] [options]
@@ -207,7 +208,7 @@ lnkd messages list <chat> [query] [options]
 | `--limit <n>` | how many. |
 | `--cursor <cursor>` | go on from where the last page stopped; page.next gives it. |
 
-**Returns:** message — ref, id, chat_id, sender_id, sender_name, sender_is_me, timestamp, edited_at, and 34 more; every field: lnkd commands info messages list
+**Returns:** message — ref, id, chat_id, sender_id, sender_name, sender_is_me, timestamp, edited_at, and 35 more; every field: lnkd commands info messages list
 
 **Next usually:** `lnkd posts show <post>`, `lnkd messages show <chat> [message]`, `lnkd messages context <chat> [message]`
 
@@ -226,7 +227,7 @@ lnkd messages show <chat> [message]
 | `chat` | required | a conversation id or title; or a msg: locator, with no message id after it. |
 | `message` | optional | the message id. |
 
-**Returns:** message — ref, id, chat_id, sender_id, sender_name, sender_is_me, timestamp, edited_at, and 34 more; every field: lnkd commands info messages show
+**Returns:** message — ref, id, chat_id, sender_id, sender_name, sender_is_me, timestamp, edited_at, and 35 more; every field: lnkd commands info messages show
 
 **Next usually:** `lnkd posts show <post>`, `lnkd messages context <chat> [message]`, `lnkd posts update [post]`
 
@@ -255,7 +256,7 @@ lnkd messages context <chat> [message] [options]
 | `--before-n <n>` | how many before it. Default: `5`. |
 | `--after-n <n>` | how many after it. Default: `5`. |
 
-**Returns:** message context — ref, id, chat_id, sender_id, sender_name, sender_is_me, timestamp, edited_at, and 46 more; every field: lnkd commands info messages context
+**Returns:** message context — ref, id, chat_id, sender_id, sender_name, sender_is_me, timestamp, edited_at, and 47 more; every field: lnkd commands info messages context
 
 **Example:** `lnkd personal messages context "Book club" 101 --before-n 3 --after-n 3`
 
@@ -318,7 +319,7 @@ lnkd account remove [options]
 | `--delete-data` | delete what the store and the tool's own files hold of this account. |
 | `--dry-run` | list what it would remove and keep, and change nothing. |
 
-**Returns:** account removal — profile, data, dry_run, account, revoked, config_file, removed, kept; every field: lnkd commands info account remove
+**Returns:** account removal — profile, data, dry_run, account, revoked, config_file, removed, kept, and 1 more; every field: lnkd commands info account remove
 
 **Example:** `lnkd personal account remove --keep-data --dry-run`, `lnkd personal account remove --delete-data --yes`
 
@@ -828,7 +829,7 @@ lnkd config set <setting> <value> [options]
 
 | Argument | | What it is |
 |---|---|---|
-| `setting` | required | one of: limit, timeout_ms, color, record, record_input, keep_runs_for_days, keep_successful_runs_for_days, keep_store_runs_for_days, runs_size_limit_mb, permissions, requests_per_minute, search_reranker, embedding_provider, embedding_model, embedding_base_url, embedding_dims, models, update_check, skill_hint, writes, writes.all, search_stemmers.cyrillic, search_stemmers.latin, owner_languages, long_command_timeout, crm.<provider>:<account>.links, crm.<provider>:<account>.company-types, crm.<provider>:<account>.scope, crm.<provider>:<account>.unassigned, crm.<provider>:<account>.self, crm.<provider>:<account>.stage-tasks, crm.<provider>:<account>.activities, crm.<provider>:<account>.files.max_files, crm.<provider>:<account>.files.max_file_mb, crm.<provider>:<account>.files.max_run_mb, crm.<provider>:<account>.files.run_minutes, crm.<provider>:<account>.files.days, crm.<provider>:<account>.files.max_total_mb. |
+| `setting` | required | one of: limit, timeout_ms, color, record, record_input, keep_runs_for_days, keep_successful_runs_for_days, keep_store_runs_for_days, runs_size_limit_mb, permissions, requests_per_minute, search_reranker, embedding_provider, embedding_model, embedding_base_url, embedding_dims, models, update_check, skill_hint, writes, writes.all, search_stemmers.cyrillic, search_stemmers.latin, owner_languages, long_command_timeout, vector_backend, store_compact, crm.<provider>:<account>.links, crm.<provider>:<account>.company-types, crm.<provider>:<account>.scope, crm.<provider>:<account>.unassigned, crm.<provider>:<account>.self, crm.<provider>:<account>.stage-tasks, crm.<provider>:<account>.activities, crm.<provider>:<account>.owner-link, crm.<provider>:<account>.files.max_files, crm.<provider>:<account>.files.max_file_mb, crm.<provider>:<account>.files.max_run_mb, crm.<provider>:<account>.files.run_minutes, crm.<provider>:<account>.files.days, crm.<provider>:<account>.files.max_total_mb. |
 | `value` | required | a number, true or false; for a group tg:work,max:Alice,email:me@x. |
 
 | Option | What it does |
@@ -849,7 +850,7 @@ lnkd config unset <setting> [options]
 
 | Argument | | What it is |
 |---|---|---|
-| `setting` | required | one of: limit, timeout_ms, color, record, record_input, keep_runs_for_days, keep_successful_runs_for_days, keep_store_runs_for_days, runs_size_limit_mb, permissions, requests_per_minute, search_reranker, embedding_provider, embedding_model, embedding_base_url, embedding_dims, models, update_check, skill_hint, writes, writes.all, search_stemmers.cyrillic, search_stemmers.latin, owner_languages, long_command_timeout, crm.<provider>:<account>.links, crm.<provider>:<account>.company-types, crm.<provider>:<account>.scope, crm.<provider>:<account>.unassigned, crm.<provider>:<account>.self, crm.<provider>:<account>.stage-tasks, crm.<provider>:<account>.activities, crm.<provider>:<account>.files.max_files, crm.<provider>:<account>.files.max_file_mb, crm.<provider>:<account>.files.max_run_mb, crm.<provider>:<account>.files.run_minutes, crm.<provider>:<account>.files.days, crm.<provider>:<account>.files.max_total_mb. |
+| `setting` | required | one of: limit, timeout_ms, color, record, record_input, keep_runs_for_days, keep_successful_runs_for_days, keep_store_runs_for_days, runs_size_limit_mb, permissions, requests_per_minute, search_reranker, embedding_provider, embedding_model, embedding_base_url, embedding_dims, models, update_check, skill_hint, writes, writes.all, search_stemmers.cyrillic, search_stemmers.latin, owner_languages, long_command_timeout, vector_backend, store_compact, crm.<provider>:<account>.links, crm.<provider>:<account>.company-types, crm.<provider>:<account>.scope, crm.<provider>:<account>.unassigned, crm.<provider>:<account>.self, crm.<provider>:<account>.stage-tasks, crm.<provider>:<account>.activities, crm.<provider>:<account>.owner-link, crm.<provider>:<account>.files.max_files, crm.<provider>:<account>.files.max_file_mb, crm.<provider>:<account>.files.max_run_mb, crm.<provider>:<account>.files.run_minutes, crm.<provider>:<account>.files.days, crm.<provider>:<account>.files.max_total_mb. |
 
 | Option | What it does |
 |---|---|
@@ -958,7 +959,7 @@ the store file: where it is, its size, its schema against the one this tool spea
 lnkd store info
 ```
 
-**Returns:** store info — path, exists, schema, opens, error, bytes, journal_mode, pages, and 12 more; every field: lnkd commands info store info
+**Returns:** store info — path, exists, schema, opens, error, bytes, journal_mode, pages, and 13 more; every field: lnkd commands info store info
 
 **Example:** `lnkd personal store info`
 
