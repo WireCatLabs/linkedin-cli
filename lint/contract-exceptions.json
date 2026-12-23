@@ -1,0 +1,6 @@
+[
+  {
+    "contract": "contractCases",
+    "reason": "lnkd has no live messenger adapter: it reads LinkedIn's data snapshot into the store, and cli-core's importedReadCommands read it from there."
+  }
+]
