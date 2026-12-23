@@ -293,6 +293,24 @@ it("a post naming a photo whose bytes never arrived is refused by the fake, as L
   expect(refused).toMatchObject({ details: { status: 400, linkedin_code: "MEDIA_ASSET_WAITING_UPLOAD" } })
 })
 
+it("a delete whose answer is lost or failed is an unknown outcome, and a repeat confirms it", async () => {
+  const service = fakeLinkedIn()
+  const made = await publisherOver(service).publish({ body: "x", visibility: "public" }, operation)
+  for (const status of [502, 408]) {
+    service.failNext(status)
+    expect(await failure(() => publisherOver(service).remove(made.externalId, operation))).toMatchObject({
+      code: "outcome_unknown",
+      details: { status },
+    })
+  }
+  service.loseNextAnswer()
+  expect(await failure(() => publisherOver(service).remove(made.externalId, operation))).toMatchObject({
+    code: "outcome_unknown",
+  })
+  expect(service.posts.size).toBe(0)
+  await publisherOver(service).remove(made.externalId, operation)
+})
+
 it("a 408 on create may have landed: it is not a refusal", async () => {
   const service = fakeLinkedIn()
   service.failNext(408)

@@ -84,7 +84,9 @@ export const statusCommand = (): Command =>
         next_read_at:
           stored.state.read_at === undefined
             ? null
-            : new Date(Date.parse(stored.state.read_at) + CHANGES_EVERY).toISOString(),
+            : stored.state.more
+              ? stored.state.read_at
+              : new Date(Date.parse(stored.state.read_at) + CHANGES_EVERY).toISOString(),
         since: stored.state.since ?? null,
         fresh: stored.counts.live,
         unmatched: stored.counts.unmatched,

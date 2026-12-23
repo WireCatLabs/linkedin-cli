@@ -147,8 +147,10 @@ export interface SyncReport {
   /** The finished round, written into the store as records. */
   synced: Synced | null
   receipt: (IngestReceipt & { export: ImportIssue[] }) | null
-  /** A finished round that is a whole copy in the store: no row refused, the paging steady. */
+  /** The last finished round is a whole copy in the store: no row refused, the paging steady. */
   complete: boolean
+  /** The store refused rows of the last finished round, in this run or an earlier one. */
+  roundRefused: boolean
   unsteady: boolean
   /** LinkedIn rebuilt its snapshot since the last run: the staged round was dropped and read again from page 0. */
   restarted: boolean
@@ -212,6 +214,10 @@ export const deletionsFor = (
   return Object.keys(missing).length > 0 ? held("rows-missing", missing) : { checked: true, held: null, missing: {} }
 }
 
+/** Whether the copy holds all LinkedIn has to give: the one place that weighs every part of a run. */
+export const isWhole = ({ complete, changes, changesFailure }: SyncReport): boolean =>
+  complete && changesFailure === null && !changes?.more && !changes?.gap
+
 export interface SyncOptions {
   call: ServiceApiCall
   store: Pick<MessageStore, "sync" | "records">
@@ -221,10 +227,17 @@ export interface SyncOptions {
   /** The checkpoint file (`checkpointPath`); the round's pages are staged beside it. */
   checkpoint: string
   budget: RunBudget
+  /** The changelog's own: `--max-pages` bounds the snapshot alone. */
+  changesBudget: RunBudget
   rescan?: boolean
   /** How many records a held file may still drop (`sync --allow-deletions`). */
   allowDeletions?: number
   now?: () => Date
+}
+
+const stopOf = (budget: RunBudget) => {
+  const taken = budget.take()
+  return taken === "deadline" && budget.first?.() ? null : taken
 }
 
 const OWNERLESS = "the owner's profile page was not found"
@@ -255,6 +268,7 @@ export const syncProfile = async ({
   account,
   checkpoint,
   budget,
+  changesBudget,
   rescan = false,
   allowDeletions,
   now = () => new Date(),
@@ -273,7 +287,7 @@ export const syncProfile = async ({
   let changes: ChangesReport | null = null
   let changesFailure: SyncReport["changesFailure"] = null
   try {
-    changes = await syncChanges({ call, store, account, now: now() })
+    changes = await syncChanges({ call, store, account, now: now(), stop: () => stopOf(changesBudget) !== null })
   } catch (error) {
     const failure = failureOf(error)
     if (failure === undefined || failure.code === "timeout" || failure.code === "cancelled") throw error
@@ -293,11 +307,13 @@ export const syncProfile = async ({
   }
   const previous = await lastRoundOf(store, account)
   // The fresh messages a round imported in an earlier run may already hold: a local pass, so every run makes it.
-  const replaceFresh = (noOwner?: boolean) =>
-    reconcile({ store, account, batch: now().toISOString(), now: now(), ...(noOwner === undefined ? {} : { noOwner }) })
+  const replaceFresh = (round: { noOwner?: boolean; wholeRoundStartedAt?: string } = {}) =>
+    reconcile({ store, account, batch: now().toISOString(), now: now(), ...round })
   const extra = { changes, changesFailure, noOwner: false, deletions: null }
   // Apart from the last saved round: a round the store refused rows of is not saved, yet it was read.
   const ended = (await store.sync.syncState(keyOf(account), ROUND_ENDED))?.value ?? previous?.at
+  // A round's end is noted always, the round itself only when the store took every row.
+  const lastRefused = ended !== undefined && ended !== previous?.at
   const due = ended === undefined ? undefined : Date.parse(ended) + SNAPSHOT_EVERY
   // A round in progress always goes on: only a new one waits for its day.
   if (cursor === undefined && !rescan && due !== undefined && now().getTime() < due)
@@ -308,11 +324,12 @@ export const syncProfile = async ({
       roundStartedAt: null,
       synced: null,
       receipt: null,
-      complete: previous !== undefined && !previous.unsteady,
+      complete: previous !== undefined && !previous.unsteady && !lastRefused,
+      roundRefused: lastRefused,
       unsteady: previous?.unsteady === true,
       restarted: false,
       restarts: 0,
-      next: null,
+      next: changes?.more ? "continue" : null,
       snapshot: "skipped",
       nextSnapshotAt: new Date(due).toISOString(),
       reconciled: await replaceFresh(),
@@ -324,10 +341,7 @@ export const syncProfile = async ({
   let answered = cursor !== undefined
   let restarted = false
   let restarts = cursor?.restarts ?? 0
-  const stop = () => {
-    const taken = budget.take()
-    return taken === "deadline" && budget.first?.() ? null : taken
-  }
+  const stop = () => stopOf(budget)
   const pageAt = async (start: number) => {
     requests++
     try {
@@ -353,10 +367,11 @@ export const syncProfile = async ({
     synced: null,
     receipt: null,
     complete: false,
+    roundRefused: false,
     unsteady: false,
     restarted,
     restarts,
-    next: read > 0 ? "continue" : stopped === "cancelled" ? null : "stuck",
+    next: read > 0 || (changes?.events ?? 0) > 0 ? "continue" : stopped === "cancelled" ? null : "stuck",
     snapshot: "read",
     nextSnapshotAt: null,
     ...extra,
@@ -455,7 +470,10 @@ export const syncProfile = async ({
   drop()
   // cli-core says so only in words: the converter's issue when neither PROFILE nor INVITATIONS names the owner.
   const noOwner = receipt.export.some(({ message }) => message.includes(OWNERLESS))
-  const reconciled = await replaceFresh(noOwner)
+  const reconciled = await replaceFresh({
+    noOwner,
+    ...(synced.whole && synced.round_started_at ? { wholeRoundStartedAt: synced.round_started_at } : {}),
+  })
   return {
     ...extra,
     deletions,
@@ -470,9 +488,10 @@ export const syncProfile = async ({
     synced,
     receipt,
     complete: receipt.refused === 0 && !unsteady,
+    roundRefused: receipt.refused > 0,
     unsteady,
     restarted,
     restarts,
-    next: null,
+    next: changes?.more ? "continue" : null,
   }
 }

@@ -48,6 +48,10 @@ const STATE = v.object({
   numbers: v.optional(v.record(v.string(), count), {}),
   /** URNs seen with two profile pages: never tied again. */
   conflicts: v.optional(v.array(v.string()), []),
+  /** The last read stopped before the changelog's end, so the next one goes on without waiting its hour. */
+  more: v.optional(v.boolean()),
+  /** When a change was last refused or out of reach, until a snapshot round late enough to hold it. */
+  gap: v.optional(v.string()),
   /** The last round named no owner, so its directions cannot pair twins. */
   no_owner: v.optional(v.boolean()),
 })
@@ -278,11 +282,13 @@ export interface ChangesReport {
   /** Message events the snapshot already holds, which wrote nothing. */
   known: number
   skipped: { other: number; failed: number; unreadable: number; finished: number; edits: number }
-  /** The read stopped at its page bound; the next one goes on. */
+  /** The read stopped at its page bound or its time; the next one goes on. */
   more: boolean
   /** More events than LinkedIn's largest page share one instant, so the read cannot pass them (`changes.stuck`). */
   stuck: boolean
   refused: number
+  /** The copy may lack a change that a read refused or could not reach: no later snapshot round proves it came. */
+  gap: boolean
 }
 
 const skipped = (state: State, now: number): ChangesReport => ({
@@ -296,6 +302,7 @@ const skipped = (state: State, now: number): ChangesReport => ({
   more: false,
   stuck: false,
   refused: 0,
+  gap: state.gap !== undefined,
 })
 
 /**
@@ -309,16 +316,24 @@ export const syncChanges = async ({
   store,
   account,
   now,
+  stop,
 }: {
   call: ServiceApiCall
   store: Store
   account: string
   now: Date
+  /** Whether the run has no time for one more page: what was read is saved, and the next run goes on from there. */
+  stop?: () => boolean
 }): Promise<ChangesReport> => {
   const state = await changesStateOf(store, account)
   const at = now.getTime()
-  if (state.read_at !== undefined && at - Date.parse(state.read_at) < CHANGES_EVERY) return skipped(state, at)
-  const read = await readChanges(call, { startTime: state.cursor ?? 0, seen: new Set(state.at_cursor) })
+  if (!state.more && state.read_at !== undefined && at - Date.parse(state.read_at) < CHANGES_EVERY)
+    return skipped(state, at)
+  const read = await readChanges(call, {
+    startTime: state.cursor ?? 0,
+    seen: new Set(state.at_cursor),
+    ...(stop ? { stop } : {}),
+  })
   const { changes, other, failed, unreadable } = messageChangesOf(read.events)
   const report: ChangesReport = {
     ...skipped(state, at),
@@ -393,6 +408,11 @@ export const syncChanges = async ({
     deleted: receipt?.deleted ?? 0,
   }
   report.refused = receipt?.refused ?? 0
+  // The cursor still moves past a refused change: one bad record would otherwise stop every later one.
+  if (report.refused > 0 || report.stuck) state.gap = now.toISOString()
+  report.gap = state.gap !== undefined
+  state.more = read.more
+  if (read.more) report.next_read_at = now.toISOString()
 
   const latest = read.events.reduce((most, { processedAt }) => Math.max(most, processedAt), state.cursor ?? 0)
   const atLatest = read.events.filter(({ processedAt }) => processedAt === latest).map(({ id }) => id)
@@ -434,16 +454,26 @@ export const reconcile = async ({
   account,
   batch,
   noOwner,
+  wholeRoundStartedAt,
   now,
 }: {
   store: Store
   account: string
   batch: string
   noOwner?: boolean
+  /** Set when a round just ended whole. */
+  wholeRoundStartedAt?: string
   now: Date
 }): Promise<ReconcileReport> => {
   const state = await changesStateOf(store, account)
   if (noOwner !== undefined) state.no_owner = noOwner
+  // The snapshot lags by days, as for a fresh message: a round soon after the loss may lack the change too.
+  if (
+    state.gap !== undefined &&
+    wholeRoundStartedAt !== undefined &&
+    Date.parse(wholeRoundStartedAt) - Date.parse(state.gap) >= UNMATCHED_AFTER
+  )
+    delete state.gap
   const copy = await copyOf(store, account)
   const at = now.getTime()
   const used = new Set(Object.values(state.finished).flatMap(({ twin }) => (twin ? [twin] : [])))

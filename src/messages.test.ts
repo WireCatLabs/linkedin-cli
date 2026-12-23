@@ -214,6 +214,81 @@ describe("fresh messages from the changelog", () => {
     expect(item(ran).changes).toMatchObject({ stuck: false, events: 0 })
   })
 
+  const many = (profile: Clocked, count: number) =>
+    Array.from({ length: count }, (_, n) =>
+      messageEvent({ id: n + 1, at: profile.at() - HOUR + n * 1000, text: `Change ${n}` }),
+    )
+  const reasons = (ran: { json: () => Record<string, unknown> }) =>
+    ((ran.json().meta as { issues?: { reason: string }[] }).issues ?? []).map((one) => one.reason)
+
+  it("a changelog longer than one read is not whole, and the next sync reads on without waiting its hour", async () => {
+    const profile = await signedInProfile()
+    const changes = many(profile, 700)
+    const first = await sync(profile, fakeLinkedIn({ pages: snapshotWith(OLD), changes }))
+    expect(first.json()).toMatchObject({
+      item: { complete: false, changes: { more: true } },
+      meta: { complete: false },
+      next: [{ command: "sync" }],
+    })
+    expect(reasons(first)).toContain("changes.more")
+
+    let last = first
+    for (let run = 0; run < 5 && (item(last).changes as { more: boolean }).more; run++) {
+      profile.later(60_000)
+      last = await sync(profile, fakeLinkedIn({ pages: snapshotWith(OLD), changes }))
+    }
+    expect(last.json()).toMatchObject({ item: { complete: true, changes: { more: false } } })
+    const status = await runCli(["personal", "status", "--json"], profile)
+    expect(status.json().item).toMatchObject({ changes: { fresh: 700 } })
+  })
+
+  it("a changelog read with little time keeps its pages, and the runs after it reach the snapshot", async () => {
+    const profile = await signedInProfile()
+    const changes = many(profile, 60)
+    const short = async () => {
+      const service = fakeLinkedIn({ pages: snapshotWith(OLD), changes })
+      const ran = await runCli(["--timeout", "10s", "personal", "sync", "--json"], { ...profile, service })
+      expect(ran.code, ran.err).toBe(0)
+      return { ran, first: calls(service, CHANGES_PATH)[0]?.query.startTime }
+    }
+    const one = await short()
+    expect(item(one.ran).changes).toMatchObject({ more: true, written: { created: 19 } })
+    expect((one.ran.json().next as unknown[]).length).toBe(1)
+    const two = await short()
+    expect(Number(two.first)).toBeGreaterThan(0)
+    for (let run = 0; run < 12; run++) await short()
+    expect(await liveIds(profile.env)).toHaveLength(60)
+    expect((await records(profile.env)).some(({ fields }) => fields.body === "Hello from the fake")).toBe(true)
+  })
+
+  const lost: [string, (profile: Clocked) => ChangeEvent[]][] = [
+    ["refused", (profile) => [messageEvent({ id: 1, at: profile.at() - 60_000, text: "x", thread: "x".repeat(5000) })]],
+    [
+      "out of reach",
+      (profile) =>
+        Array.from({ length: 60 }, (_, n) => messageEvent({ id: n + 1, at: profile.at() - HOUR, text: `Burst ${n}` })),
+    ],
+  ]
+  it.each(lost)("a change %s is named until a snapshot round late enough to hold it", async (_, eventsOf) => {
+    const profile = await signedInProfile()
+    const first = await sync(profile, fakeLinkedIn({ pages: snapshotWith(OLD), changes: eventsOf(profile) }))
+    expect(first.json()).toMatchObject({ item: { snapshot: "read", complete: false, changes: { gap: true } } })
+
+    const quiet = () => sync(profile, fakeLinkedIn({ pages: snapshotWith(OLD) }))
+    profile.later(60_000)
+    const soon = await quiet()
+    expect(item(soon)).toMatchObject({ snapshot: "skipped", complete: false })
+    expect(reasons(soon)).toContain("changes.gap")
+    profile.later(DAY)
+    expect(item(await quiet())).toMatchObject({ snapshot: "read" })
+    profile.later(60_000)
+    expect(item(await quiet())).toMatchObject({ complete: false })
+    profile.later(DAY)
+    expect(item(await quiet())).toMatchObject({ snapshot: "read" })
+    profile.later(60_000)
+    expect(item(await quiet())).toMatchObject({ complete: true, changes: { gap: false } })
+  })
+
   it("an event processed long after its capture is still read, as the cursor follows processedAt", async () => {
     const profile = await signedInProfile()
     const at = profile.at() - 3 * HOUR

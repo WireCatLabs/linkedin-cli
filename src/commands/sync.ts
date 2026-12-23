@@ -1,7 +1,9 @@
-import { CliError } from "@wirecat/cli-base"
+import { dirname, join } from "node:path"
+import { CliError, isCliError } from "@wirecat/cli-base"
 import { annotate } from "@wirecat/cli-base/commands"
 import type { NextStep } from "@wirecat/cli-base/standards"
 import {
+  acquireLock,
   answerEntity,
   FETCH,
   itemOf,
@@ -20,7 +22,7 @@ import { IDENTITY } from "../identity.js"
 import { linkedinCall, REQUESTS } from "../linkedin/call.js"
 import { syncFailure } from "../linkedin/http.js"
 import { PROVIDER } from "../provider.js"
-import { checkpointFor, HELD, RESTARTS, SYNCED, type SyncReport, syncProfile, UNSTEADY } from "../sync.js"
+import { checkpointFor, HELD, isWhole, RESTARTS, SYNCED, type SyncReport, syncProfile, UNSTEADY } from "../sync.js"
 import { tracked } from "./tracked.js"
 import { worded } from "./words.js"
 
@@ -40,6 +42,7 @@ const CHANGES = v.strictObject({
   more: v.boolean(),
   stuck: v.boolean(),
   refused: count,
+  gap: v.boolean(),
 })
 
 const SWEEP = v.strictObject({
@@ -127,6 +130,17 @@ const accountOf = (profile: string, env: NodeJS.ProcessEnv): string => {
   return recalled
 }
 
+/** One sync of a profile at a time: a second one would drop the pages the first is staging. */
+const syncLock = (checkpoint: string) =>
+  acquireLock(join(dirname(checkpoint), "sync.lock")).catch((error: unknown) => {
+    if (!isCliError(error) || error.details.reason !== "file.locked") throw error
+    throw new CliError("rate_limited", "another sync of this profile is running; retry when it ends", {
+      reason: "sync.running",
+      retryable: true,
+      holders: error.details.holders,
+    })
+  })
+
 export const syncStep = (args: Record<string, unknown>, why: string): NextStep => ({
   kind: "command",
   step: "linkedin.sync",
@@ -167,6 +181,9 @@ const issuesOf = (report: SyncReport) => [
     reason: one.code,
     source: one.pointer || "/",
   })),
+  ...(report.roundRefused && report.receipt === null
+    ? [{ code: "validation_error" as const, reason: "snapshot.refused", source: "/snapshot", message: REFUSED }]
+    : []),
   ...(report.unsteady
     ? [{ code: "provider_error" as const, reason: "snapshot.unsteady", source: "/paging/total", message: UNSTEADY }]
     : []),
@@ -192,6 +209,12 @@ const issuesOf = (report: SyncReport) => [
   ...(report.changes?.stuck
     ? [{ code: "provider_error" as const, reason: "changes.stuck", source: "/changes/stuck", message: STUCK }]
     : []),
+  ...(report.changes?.gap && !report.changes.stuck
+    ? [{ code: "provider_error" as const, reason: "changes.gap", source: "/changes/gap", message: GAP }]
+    : []),
+  ...(report.changes?.more && !report.changes.stuck
+    ? [{ code: "timeout" as const, reason: "changes.more", source: "/changes/more", message: MORE }]
+    : []),
 ]
 
 const NO_PROGRESS = "the run ended before it could read a page. Give sync more time with --timeout"
@@ -203,6 +226,16 @@ const RESTARTING =
 const STUCK =
   "more than 50 changelog events share one instant, so the changelog cannot page through them; the next read starts " +
   "after that instant, and the messages it skipped come with the next snapshot round"
+
+const GAP =
+  "a change from LinkedIn's changelog was refused or could not be reached, so the copy may lack it; a whole snapshot " +
+  "round two days or more later brings it, as LinkedIn's snapshot lags"
+
+const MORE = "the changelog has more changes than this run read; run sync again to read on"
+
+const REFUSED =
+  "the store refused rows of the last snapshot round, so the copy lacks them; sync --rescan reads the snapshot again " +
+  "and names them"
 
 const NO_OWNER =
   "LinkedIn's snapshot named no owner (no PROFILE name that sent a message, no sent invitation), so every message " +
@@ -242,25 +275,29 @@ export const syncCommand = (): Command =>
     )
     .action(async function (this: Command, opts: { rescan?: boolean; maxPages?: number; allowDeletions?: number }) {
       const context = contextOf(this)
-      const { env, profile, run, environment } = context
+      const { env, profile, run, environment, track } = context
       const answer = await run(async () => {
         const token = tokenOf(this)
         const account = accountOf(profile, env)
+        const checkpoint = checkpointFor(env, profile)
+        const lock = await syncLock(checkpoint)
+        const release = tracked({ close: () => lock.release() }, track)
         const report = await withStore(context, false, (store) =>
           syncProfile({
             call: linkedinCall({ fetch: REQUESTS.fetch(this), token: () => token, failure: syncFailure }),
             store,
             profile,
             account,
-            checkpoint: checkpointFor(env, profile),
+            checkpoint,
             budget: runBudgetOf(this, opts.maxPages),
+            changesBudget: runBudgetOf(this),
             ...(opts.rescan ? { rescan: true } : {}),
             ...(opts.allowDeletions === undefined ? {} : { allowDeletions: opts.allowDeletions }),
             ...(environment.now ? { now: environment.now } : {}),
           }).catch((error: unknown) => {
             throw worded(error, profile)
           }),
-        )
+        ).finally(release)
         // The same command again, never --rescan: that would drop the round this run leaves in progress.
         const again = Object.fromEntries(
           Object.entries({
@@ -275,7 +312,7 @@ export const syncCommand = (): Command =>
             profile,
             account,
             state: report.state,
-            complete: report.complete,
+            complete: isWhole(report),
             stopped: report.stopped,
             progress: report.progress,
             round_started_at: report.roundStartedAt,
@@ -289,9 +326,7 @@ export const syncCommand = (): Command =>
             replaced: report.reconciled,
           },
           {
-            ...(report.complete && !report.changesFailure && !report.changes?.stuck
-              ? {}
-              : { meta: { complete: false, ...(issues.length ? { issues } : {}) } }),
+            ...(isWhole(report) ? {} : { meta: { complete: false, ...(issues.length ? { issues } : {}) } }),
             ...(report.next === "continue"
               ? {
                   next: [syncStep(again, "the sync stopped before its end, and running it again goes on from there")],
